@@ -7,6 +7,12 @@ export const isImageFile = (file: LocalModel) => /\.(png|jpe?g|webp|gif|bmp|avif
 export const isModelFile = (file: LocalModel) => /\.(obj|stl)$/i.test(file.name);
 export const isColliderFile = (file: LocalModel) => /\.obj$/i.test(file.name);
 
+export function modTitle(json: unknown) {
+  if (!json || typeof json !== "object" || Array.isArray(json)) return;
+  const title = (json as Record<string, unknown>).SaveName;
+  return typeof title === "string" && title.trim() ? title.trim() : undefined;
+}
+
 function containerKindOf(value: unknown): ModelReference["containerKind"] | undefined {
   if (typeof value !== "string") return;
   if (/^Deck(?:Custom)?$/i.test(value)) return "deck";

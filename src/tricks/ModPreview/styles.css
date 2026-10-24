@@ -113,7 +113,7 @@
 .mp-inspector th, .mp-inspector td { text-align: right; padding: 10px 4px; border-bottom: 1px solid #37405a; white-space: nowrap; }
 .mp-inspector thead th { color: #a8b0c7; font-size: 9px; font-weight: 400; }.mp-inspector th:first-child { text-align: left; }
 .mp-image-measures th, .mp-image-measures td { padding-inline: 10px; }
-.mp-image-measures th[rowspan] { white-space: normal; overflow-wrap: break-word; }
+.mp-image-measures th[rowspan] { vertical-align: top; white-space: normal; overflow-wrap: break-word; }
 .mp-image-measures thead th:nth-child(2) { text-align: left; }
 .mp-image-measures .mp-image-unit { text-align: left; }
 .mp-percent { color: #c5b7ff; font-weight: 600; }

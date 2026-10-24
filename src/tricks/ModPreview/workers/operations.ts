@@ -1,6 +1,6 @@
 import { loadModel, disposeModel } from "../mesh";
 import { packModel } from "../mesh-transfer";
-import { extractReferences, extractImageReferences, matchColliders, matchImages, matchModels, type LocalModel, type ModelReference } from "../model";
+import { extractReferences, extractImageReferences, matchColliders, matchImages, matchModels, modTitle, type LocalModel, type ModelReference } from "../model";
 import { parseMeasurements } from "../measurements";
 import { loadOfflineToken, loadTokenPixels } from "../offline-token";
 import { tokenStl } from "../token-stl";
@@ -22,7 +22,10 @@ export const operations = {
   async save(file: File) {
     const json = JSON.parse(await file.text());
     if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("Invalid save");
-    return { references: [...extractReferences(json), ...extractImageReferences(json)], title: typeof json.SaveName === "string" ? json.SaveName : file.name };
+    return { references: [...extractReferences(json), ...extractImageReferences(json)], title: modTitle(json) || file.name };
+  },
+  async title(file: File) {
+    return modTitle(JSON.parse(await file.text()));
   },
   async measurements(file: File) { return parseMeasurements(JSON.parse(await file.text())); },
   match({ references, files }: { references: ModelReference[]; files: LocalModel[] }) {

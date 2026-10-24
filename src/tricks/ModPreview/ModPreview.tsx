@@ -60,6 +60,7 @@ function Thumbnail({ file, scale, thumbnails, renderCycle, onReady }: { file?: F
 export default function ModPreview() {
   const { t, locale } = useLocalization();
   const [jsonFiles, setJsonFiles] = useState<File[]>([]);
+  const [jsonTitles, setJsonTitles] = useState<Record<string, string>>({});
   const [jsonPath, setJsonPath] = useState("");
   const [title, setTitle] = useState("");
   const [references, setReferences] = useState<ModelReference[]>([]);
@@ -171,7 +172,7 @@ export default function ModPreview() {
     try {
       const { references: refs, title } = await processing.request("save", file);
       if (token !== request.current) return;
-      setReferences(refs); setTitle(title);
+      setReferences(refs); setTitle(title); setJsonTitles(current => ({ ...current, [pathOf(file)]: title }));
     } catch { if (token === request.current) setError("mpInvalidJson"); }
     finally { if (token === request.current) setBusy(false); }
   }
@@ -182,14 +183,26 @@ export default function ModPreview() {
     const assets = [...folder.models, ...folder.images];
     if (folder.mode !== "mod") setAutomaticMeasurements(false);
     setRawTextures(folder.rawTextures);
-    setMode(folder.mode); setFolderName(folder.name); setFiles(assets); setJsonFiles(folder.jsonFiles); setInitialLoadComplete(false);
+    setMode(folder.mode); setFolderName(folder.name); setFiles(assets); setJsonFiles(folder.jsonFiles); setJsonTitles({}); setInitialLoadComplete(false);
     setReferences([]); setAssigned({}); setSelected(""); setJsonPath(""); setError(""); setBusy(false); beginThumbnailRender(); setRenderedPreviewKey("");
     setScaleReferenceSelection(null); setTokenScalePercent(100);
     setQuery(""); setFilter("all"); setKind("images"); setTitle(folder.name);
     const savedMeasurements = chosen.find(file => file.name === "tts-measurements.json");
     if (savedMeasurements) await importMeasurements(savedMeasurements, folderRequest);
     if (folderRequest !== request.current) return;
-    if (folder.mode === "mod") await openJson(folder.jsonFiles[0]);
+    if (folder.mode === "mod") {
+      await openJson(folder.jsonFiles[0]);
+      const jsonRequest = request.current;
+      void Promise.all(folder.jsonFiles.slice(1).map(async file => {
+        try { return [pathOf(file), await processing.request("title", file)] as const; }
+        catch { return [pathOf(file), undefined] as const; }
+      })).then(titles => {
+        if (jsonRequest !== request.current) return;
+        const resolvedTitles: Record<string, string> = {};
+        for (const [path, title] of titles) if (title) resolvedTitles[path] = title;
+        setJsonTitles(current => ({ ...current, ...resolvedTitles }));
+      });
+    }
     else setSelected(folder.images[0] ? pathOf(folder.images[0]) : assets[0] ? pathOf(assets[0]) : "");
   }
   return <section className="tool-page mp-page">
@@ -201,7 +214,7 @@ export default function ModPreview() {
         <label className="action-button">{t(mode ? "mpChangeFolder" : "mpOpenFolder")}<input ref={folderInput} type="file" multiple {...directoryProps} onChange={event => { void openFolder(Array.from(event.target.files || [])); event.target.value = ""; }} /></label>
       </div>
       <p>{t("mpHelp")}</p><small>{t("mpLocal")}</small>
-      {jsonFiles.length > 1 && <label className="mp-mod-select">{t("mpChooseMod")}<select value={jsonPath} onChange={event => { const file = jsonFiles.find(file => pathOf(file) === event.target.value); if (file) void openJson(file); }}>{jsonFiles.map(file => <option key={pathOf(file)} value={pathOf(file)}>{pathOf(file)}</option>)}</select></label>}
+      {jsonFiles.length > 1 && <label className="mp-mod-select">{t("mpChooseMod")}<select value={jsonPath} onChange={event => { const file = jsonFiles.find(file => pathOf(file) === event.target.value); if (file) void openJson(file); }}>{jsonFiles.map(file => { const path = pathOf(file), name = jsonTitles[path]; return <option key={path} value={path}>{name && name !== file.name ? `${path} — ${name}` : path}</option>; })}</select></label>}
       {jsonFiles.length === 1 && <p className="mp-detected-json">{t("mpDetectedJson")}: {jsonPath}</p>}
     </div>
     {mode && <div className="mp-measurement-modes panel" role="group" aria-label={t.text("mpMeasurementMode")}>
@@ -287,7 +300,7 @@ export default function ModPreview() {
             {files.filter(file => entry.role === "image" ? isImageFile(file) : entry.role === "collider" ? isColliderFile(file) : isModelFile(file)).map(file => <option key={pathOf(file)} value={pathOf(file)}>{pathOf(file)}</option>)}
           </select></label>}
           {entry.file ? entry.role === "image" ? <ImagePreview key={entry.id + pathOf(entry.file) + measurementRevision} file={entry.file} runtime={measuredEntry} columns={entry.columns} rows={entry.rows} cardScale={entry.scale} onUseScaleReference={percent => { setAutomaticMeasurements(false); setScaleReferenceSelection({ id: entry.id, scalePercent: percent }); setTokenScalePercent(percent); }} token={entry.imageType === "token" ? { thickness: entry.tokenThickness, scale: entry.scale, scalePercent: tokenScalePercent, onScalePercentChange: setTokenScalePercent, runtime: measuredEntry, calibrated: calibratedEntry, mergeDistance: entry.tokenMergeDistance, hasCapture: !!measurements, standUp: entry.tokenStandUp, shapeFile, rawFile } : undefined} onReady={markPreviewRendered} /> : <ModelDetails key={mode + entry.id + pathOf(entry.file) + measurementRevision} entry={entry} locale={locale} isMod={mode === "mod"} runtime={measuredEntry} onReady={markPreviewRendered} /> : <div className="mp-empty"><p>{t(entry.status === "ambiguous" ? "mpAmbiguousHelp" : "mpMissingHelp")}</p><button type="button" className="action-button secondary" onClick={() => folderInput.current?.click()}>{t("mpChangeFolder")}</button></div>}
-          {entry.local ? <details><summary>{t("mpFilePath")}</summary><p className="mp-source">{entry.url}</p></details> : <div className="mp-json-reference"><span>{t("mpSource")}</span><p className="mp-source">{entry.url}</p></div>}
+          {entry.local ? <details><summary>{t("mpFilePath")}</summary><p className="mp-source">{entry.url}</p></details> : <>{entry.file && <div className="mp-json-reference"><span>{t("mpFileName")}</span><p className="mp-source">{entry.file.name}</p></div>}<div className="mp-json-reference"><span>{t("mpSource")}</span><p className="mp-source">{entry.url}</p></div></>}
         </> : <p className="mp-empty">{t("mpSelect")}</p>}
       </aside>
     </div>}
