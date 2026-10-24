@@ -3,7 +3,7 @@ const test = require("node:test");
 const { importTypeScript } = require("./load-typescript.cjs");
 
 test("groups cards by front after a grid grows while preserving their order", async () => {
-  const { groupCardsByFront, initialState } = await importTypeScript("../src/tools/CardPrinter/logic/model.ts");
+  const { groupCardsByFront, initialState } = await importTypeScript("../src/tricks/CardPrinter/logic/model.ts");
   const state = initialState();
   state.sprites = [
     { id: "front-a", columns: 3, rows: 1 },

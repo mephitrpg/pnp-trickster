@@ -1,12 +1,18 @@
 import { loadModel, disposeModel } from "../mesh";
 import { packModel } from "../mesh-transfer";
-import { extractReferences, extractImageReferences, matchColliders, matchImages, matchModels, type LocalModel, type ModelReference } from "../model";
+import { extractReferences, extractImageReferences, extractObjectGuids, matchColliders, matchImages, matchModels, type LocalModel, type ModelReference } from "../model";
 import { parseMeasurements } from "../measurements";
 import { loadOfflineToken, loadTokenPixels } from "../offline-token";
 import { tokenStl } from "../token-stl";
 import type { Axes } from "../model";
 import { prepareWorkerImage } from "./prepare-image";
 import { renderThumbnail } from "./thumbnail";
+
+function saveTitle(json: unknown) {
+  return json && typeof json === "object" && !Array.isArray(json) && typeof (json as { SaveName?: unknown }).SaveName === "string"
+    ? (json as { SaveName: string }).SaveName.trim() || undefined
+    : undefined;
+}
 
 export const operations = {
   async stl({ file, rawFile, dimensions, standUp }: { file?: File; rawFile?: File; dimensions: Axes; standUp?: boolean }) {
@@ -22,7 +28,12 @@ export const operations = {
   async save(file: File) {
     const json = JSON.parse(await file.text());
     if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("Invalid save");
-    return { references: [...extractReferences(json), ...extractImageReferences(json)], title: typeof json.SaveName === "string" ? json.SaveName : file.name };
+    return { references: [...extractReferences(json), ...extractImageReferences(json)], objectGuids: extractObjectGuids(json), title: saveTitle(json) || file.name };
+  },
+  async saveTitle(file: File) {
+    const json = JSON.parse(await file.text());
+    if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error("Invalid save");
+    return saveTitle(json);
   },
   async measurements(file: File) { return parseMeasurements(JSON.parse(await file.text())); },
   match({ references, files }: { references: ModelReference[]; files: LocalModel[] }) {

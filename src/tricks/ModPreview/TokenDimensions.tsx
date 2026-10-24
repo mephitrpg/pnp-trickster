@@ -30,11 +30,11 @@ export function DimensionInput({ value, label, onChange, stepper = false }: { va
   </span>;
 }
 
-export default function TokenDimensions({ token, mmPerUnit, onMmPerUnitChange: setMmPerUnit }: { token: TokenMeasurements; mmPerUnit: number; onMmPerUnitChange: (value: number) => void }) {
+export default function TokenDimensions({ token }: { token: TokenMeasurements }) {
   const { t, locale } = useLocalization();
+  const mmPerUnit = 25.4;
   const scalePercent = token.scalePercent;
   const printMmPerUnit = mmPerUnit * scalePercent / 100;
-  const [measured, setMeasured] = useState<[number | null, number | null]>([null, null]);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const active = useRef(true);
@@ -42,10 +42,9 @@ export default function TokenDimensions({ token, mmPerUnit, onMmPerUnitChange: s
   const fromRaw = token.offline?.source === "rawt";
   const calibrated = fromRaw ? undefined : token.calibrated;
   const captured = token.runtime || calibrated;
-  const printDimensions = captured ? measuredPrintDimensions(captured, printMmPerUnit) : token.offline
+  const dimensions = captured ? measuredPrintDimensions(captured, printMmPerUnit) : token.offline
     ? { units: token.offline.units, mm: token.offline.units.map(value => value === null ? null : value * printMmPerUnit) }
-    : tokenDimensions(token.thickness, token.scale, printMmPerUnit, measured);
-  const dimensions = { ...printDimensions, units: printDimensions.units.map(value => value === null ? null : value * scalePercent / 100) };
+    : tokenDimensions(token.thickness, token.scale, printMmPerUnit, [null, null]);
   const format = (n: number | null) => n === null ? t.text("mpToMeasure") : n.toLocaleString(locale, { maximumFractionDigits: 3 });
   const canExport = !!(token.shapeFile || token.rawFile) && !!(captured || token.offline) && dimensions.mm.every(value => value !== null && Number.isFinite(value) && value > 0);
   async function downloadStl() {
@@ -66,9 +65,9 @@ export default function TokenDimensions({ token, mmPerUnit, onMmPerUnitChange: s
       <h3>{t("mpTokenDimensions")}</h3>
     </div>
     {(captured || token.offline) && <span className={`mp-badge ${captured ? "mp-measured-badge" : "mp-token-badge"}`}>{t(token.runtime ? "mpRuntimeAvailable" : calibrated ? "mpCalibratedEstimate" : fromRaw ? "mpRawTokenEstimate" : "mpOfflineEstimate")}</span>}
-    <div className="mp-table-wrap"><table className="mp-token-measures"><thead><tr>{["mpAxis", "mpTtsUnits", "mpMm", "mpInch"].map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
+    <div className="mp-table-wrap"><table className="mp-token-measures"><thead><tr>{["mpAxis", "mpMm", "mpInch"].map(key => <th key={key}>{t(key)}</th>)}</tr></thead><tbody>
       {(["X", "Y", "Z"] as const).map((axis, index) => <tr key={axis} className={axis === "Z" ? "mp-token-thickness" : ""}>
-        <th>{axis}</th><td>{format(dimensions.units[index])}</td>{[1, 25.4].map(conversion => {
+        <th>{axis}</th>{[1, 25.4].map(conversion => {
           const mm = dimensions.mm[index];
           const unit = conversion === 1 ? "mm" : "in";
           return <td key={unit}>{mm !== null && mm > 0 ? <DimensionInput value={mm / conversion} label={`${axis} (${unit})`} onChange={value => {
@@ -89,12 +88,10 @@ export default function TokenDimensions({ token, mmPerUnit, onMmPerUnitChange: s
       return <tr key={axis}><th>{axis}</th><td>{format(estimate === null ? null : estimate * printMmPerUnit)}</td><td>{format(dimensions.mm[i])}</td><td>{format(estimate === null ? null : dimensions.mm[i]! - estimate * printMmPerUnit)}</td></tr>;
     })}</tbody></table></div>{!fromRaw && token.offline.simplifiedUnits && <p className="mp-note">{t("mpSimplifiedComparison", { dimensions: token.offline.simplifiedUnits.map(value => format(value === null ? null : value * printMmPerUnit)).join(" × ") })}</p>}</details>}
     <div className="mp-settings">
-      {!captured && !token.offline && (["X", "Z"] as const).map((axis, i) => <label key={axis}>{t("mpMeasuredTokenAxis", { axis })}<input type="number" min="0" step="any" placeholder={t.text("mpToMeasure")} value={measured[i] ?? ""} onChange={event => {
-        const value = event.target.valueAsNumber;
-        setMeasured(previous => { const next = [...previous] as typeof previous; next[i] = Number.isFinite(value) && value >= 0 ? value : null; return next; });
-      }} /></label>)}
-      <label>{t("mpConversion")}<input type="number" min="0.001" step="any" value={mmPerUnit} onChange={event => { const value = event.target.valueAsNumber; if (value > 0 && Number.isFinite(value)) setMmPerUnit(value); }} /></label>
+      <label>{t("mpTokenScalePercent")}<DimensionInput value={scalePercent} label={t.text("mpTokenScalePercent")} onChange={token.onScalePercentChange} stepper /></label>
     </div>
+    <p className="mp-note">{t("mpPrintScaleNote")}</p>
+    <p className="mp-note">{t("mpModSizeNote")}</p>
     {!captured && !token.offline && <><p className="mp-note">{token.thickness === undefined ? t("mpMissingThickness") : t("mpTokenThicknessFormula", { thickness: format(token.thickness), scale: format(token.scale[1]), conversion: format(printMmPerUnit) })}</p>
     <p className="mp-note">{t("mpTokenThicknessNote")}</p></>}
   </div>;

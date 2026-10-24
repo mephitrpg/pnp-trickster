@@ -4,6 +4,26 @@ type Vector = { x: number; y: number; z: number };
 export type TtsMeasurement = { guid: string; name: string; imageUrl: string; kind?: "card" | "mesh" | "image"; container?: boolean; columns?: number; rows?: number; thickness?: number; scale: Vector; size: Vector; standUp?: boolean; mergeDistance?: number; secondaryUrl?: string; quantity?: number; attachments?: number; renderers?: number };
 export type TtsMeasurements = { source: "pnp-trickster-tts-bounds-v1"; capturedAt: string; objects: TtsMeasurement[]; observed?: TtsMeasurement[]; contained?: { guid: string; name: string; containerGuid: string }[]; errors?: { guid: string; reason: string; detail?: string }[]; runtimeObjects?: unknown[]; events?: Record<string, number> };
 
+// The runtime observer includes a compact object-data snapshot.  A shared
+// object GUID proves it is the selected save, while matching URLs would not:
+// Workshop assets are routinely reused between unrelated mods.
+export function matchesRunningMod(selectedGuids: readonly string[], runtimeObjects: unknown[] | undefined) {
+  if (!selectedGuids.length || !runtimeObjects?.length) return false;
+  const selected = new Set(selectedGuids);
+  const visited = new WeakSet<object>();
+  let matched = false;
+  function visit(value: unknown) {
+    if (matched || !value || typeof value !== "object" || visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) { value.forEach(visit); return; }
+    const record = value as Record<string, unknown>;
+    if (typeof record.GUID === "string" && selected.has(record.GUID)) { matched = true; return; }
+    Object.values(record).forEach(visit);
+  }
+  runtimeObjects.forEach(visit);
+  return matched;
+}
+
 export function parseMeasurements(value: unknown): TtsMeasurements {
   const data = value as TtsMeasurements;
   if (!data || data.source !== "pnp-trickster-tts-bounds-v1" || !Array.isArray(data.objects)) throw new Error("mpInvalidMeasurements");
@@ -80,6 +100,7 @@ export function measuredPrintDimensions(measurement: TtsMeasurement, mmPerUnit: 
 // Runtime bounds already include the object's scale. Slicer percentages refer
 // to the original file, so derive each axis from the measured/file size ratio.
 export function measuredModelMetrics(raw: Axes, measurement: TtsMeasurement, mmPerUnit: number, multiplier: number, slicerMmPerUnit: number) {
-  const mm = [measurement.size.x, measurement.size.y, measurement.size.z].map(size => size * mmPerUnit * multiplier) as Axes;
-  return { mm, percent: mm.map((size, i) => raw[i] > 0 ? size / raw[i] / slicerMmPerUnit * 100 : 0) as Axes };
+  const units = [measurement.size.x, measurement.size.y, measurement.size.z] as Axes;
+  const mm = units.map(size => size * mmPerUnit * multiplier) as Axes;
+  return { units, mm, percent: mm.map((size, i) => raw[i] > 0 ? size / raw[i] / slicerMmPerUnit * 100 : 0) as Axes };
 }

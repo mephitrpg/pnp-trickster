@@ -42,6 +42,24 @@ export function inspectFolder<T extends LocalModel>(files: T[]) {
   };
 }
 
+// GUIDs survive loading a TTS save and are consequently a reliable way to
+// distinguish the currently running mod from another open mod.  This must not
+// be derived from asset URLs: unrelated mods often reuse Workshop assets.
+export function extractObjectGuids(value: unknown) {
+  const guids = new Set<string>();
+  const visited = new WeakSet<object>();
+  function visit(item: unknown) {
+    if (!item || typeof item !== "object" || visited.has(item)) return;
+    visited.add(item);
+    if (Array.isArray(item)) { item.forEach(visit); return; }
+    const record = item as Record<string, unknown>;
+    if (typeof record.GUID === "string" && record.GUID) guids.add(record.GUID);
+    Object.values(record).forEach(visit);
+  }
+  visit(value);
+  return [...guids];
+}
+
 export function extractReferences(json: unknown): ModelReference[] {
   const found = new Map<string, ModelReference>();
   function visit(value: unknown, owner: Record<string, any> = {}, contained = false) {
@@ -188,8 +206,10 @@ export function tokenDimensions(thickness: number | undefined, scale: Axes, mmPe
 }
 
 export function printMetrics(raw: Axes, scale: Axes, mmPerUnit: number, multiplier: number, slicerMmPerUnit: number) {
+  const units = raw.map((size, i) => size * scale[i]) as Axes;
   return {
-    mm: raw.map((size, i) => size * scale[i] * mmPerUnit * multiplier) as Axes,
+    units,
+    mm: units.map(size => size * mmPerUnit * multiplier) as Axes,
     percent: scale.map(size => size * mmPerUnit * multiplier / slicerMmPerUnit * 100) as Axes
   };
 }
