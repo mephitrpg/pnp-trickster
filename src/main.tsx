@@ -3,11 +3,12 @@ import App from "./App";
 import { tr } from "./localization";
 import "./styles.css";
 import "./pages/Home/styles.css";
-import "./tools/PdfBooklet/styles.css";
-import "./tools/CardPrinter/styles.css";
-import "./tools/BoardGenerator/styles.css";
-import "./tools/pdf-preview.css";
-import "./tools/pdf-preview.tsx";
+import "./pages/Resources/styles.css";
+import "./tricks/PdfBooklet/styles.css";
+import "./tricks/CardPrinter/styles.css";
+import "./tricks/BoardGenerator/styles.css";
+import "./components/pdf-preview.css";
+import "./components/pdf-preview.tsx";
 
 window.tr = tr;
 const container = document.getElementById("app");

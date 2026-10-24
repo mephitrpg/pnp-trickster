@@ -7,6 +7,7 @@ dist/
 artifacts/
 .playwright-mcp/
 .chrome-codex-profile/
+.chrome-debug-profile/
 
 # Local editor and operating-system files
 .vscode/

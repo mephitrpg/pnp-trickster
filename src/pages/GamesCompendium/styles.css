@@ -1,0 +1,28 @@
+.compendium-page { max-width: 1060px; margin: 0 auto; }
+.compendium-header { max-width: 850px; margin: 0 0 48px; padding: clamp(25px, 5vw, 54px); border: 1px solid rgba(184,191,229,.13); border-radius: 20px; background: radial-gradient(ellipse at 80% 0%, rgba(132,113,240,.21), transparent 48%), linear-gradient(135deg, rgba(35,42,68,.88), rgba(25,30,50,.94)); box-shadow: 0 24px 60px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.035); }
+.compendium-header .eyebrow { margin-bottom: 17px; }
+.compendium-header h1 { font-size: clamp(42px, 6vw, 68px); }
+.compendium-intro { max-width: 690px; margin: 22px 0 0; color: #a9b1c7; font-size: 16px; line-height: 1.8; }
+.compendium-intro p { margin: 0 0 14px; }
+.compendium-intro p:last-child { margin-bottom: 0; }
+.compendium-intro ul { margin: -4px 0 16px; padding-left: 22px; color: #c2b9ff; line-height: 1.8; }
+.compendium-content { max-width: 850px; }
+.compendium-section { position: relative; margin: 0 0 30px; padding: clamp(22px, 4vw, 36px); border: 1px solid rgba(184,191,229,.1); border-radius: 17px; background: linear-gradient(140deg, rgba(31,37,60,.88), rgba(22,27,46,.9)); }
+.compendium-section h2 { margin: 0 0 20px; color: #f5f5fc; font-size: clamp(25px, 3.2vw, 34px); letter-spacing: -1px; }
+.compendium-section > .eyebrow { margin-bottom: 12px; }
+.compendium-section > p:not(.eyebrow) { max-width: 700px; margin: 16px 0; color: #a9b1c7; font-size: 14px; line-height: 1.75; }
+.compendium-section a:not(.compendium-reference-image), .compendium-intro a { color: #c2b9ff; text-decoration-color: rgba(194,185,255,.35); text-underline-offset: 3px; }
+.compendium-section a:not(.compendium-reference-image):hover, .compendium-intro a:hover { color: #e2ddff; text-decoration-color: currentColor; }
+.compendium-intro .compendium-link-list { margin: 0; padding: 0; }
+.compendium-intro .compendium-dragon-pieces { margin: 0; padding: 0; }
+.compendium-section a:not(.compendium-reference-image):focus-visible, .compendium-intro a:focus-visible { outline: 2px solid #a99cff; outline-offset: 4px; border-radius: 2px; }
+.compendium-link-list { margin: 0 0 18px; padding: 0; display: grid; gap: 9px; list-style: none; }
+.compendium-link-list li { display: flex; align-items: center; gap: 10px; }
+.compendium-link-list li::before { content: ""; width: 5px; height: 5px; flex: 0 0 auto; border-radius: 50%; background: #a99cff; box-shadow: 0 0 10px rgba(169,156,255,.6); }
+.compendium-file-type { padding: 3px 6px; border: 1px solid rgba(169,156,255,.18); border-radius: 4px; color: #858eaa; font: 9px "DM Mono"; letter-spacing: .08em; }
+.compendium-reference-image { width: min(100%, 230px); margin: 18px 0 4px; padding: 9px; display: grid; gap: 8px; border: 1px solid rgba(184,191,229,.12); border-radius: 12px; background: rgba(8,11,24,.25); text-decoration: none; transition: border-color .2s ease, transform .2s ease; }
+.compendium-reference-image:hover { transform: translateY(-2px); border-color: rgba(169,156,255,.42); }
+.compendium-reference-image img { width: 100%; aspect-ratio: 1; display: block; border-radius: 7px; object-fit: cover; object-position: center; }
+.compendium-reference-image span { padding: 2px 4px; color: #8791ac; font-size: 11px; }
+.compendium-links-section { margin-bottom: 0; }
+@media(max-width: 680px) { .compendium-header { margin-bottom: 23px; padding: 25px 21px; }.compendium-intro { font-size: 14px; }.compendium-section { margin-bottom: 17px; padding: 22px 18px; }.compendium-section > p:not(.eyebrow) { font-size: 13px; } }
