@@ -4,7 +4,7 @@ import { tr } from "./localization";
 import "./styles.css";
 import "./pages/Home/styles.css";
 import "./pages/Resources/styles.css";
-import "./tricks/PdfBooklet/styles.css";
+import "./tricks/PdfPrinter/styles.css";
 import "./tricks/CardPrinter/styles.css";
 import "./tricks/BoardGenerator/styles.css";
 import "./components/PdfPreview/pdf-preview.css";

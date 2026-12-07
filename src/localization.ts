@@ -4,8 +4,8 @@ import gamesEn from "./pages/GamesCompendium/lang/en.ts";
 import gamesIt from "./pages/GamesCompendium/lang/it.ts";
 import resourcesEn from "./pages/Resources/lang/en.ts";
 import resourcesIt from "./pages/Resources/lang/it.ts";
-import bookletEn from "./tricks/PdfBooklet/lang/en.ts";
-import bookletIt from "./tricks/PdfBooklet/lang/it.ts";
+import bookletEn from "./tricks/PdfPrinter/lang/en.ts";
+import bookletIt from "./tricks/PdfPrinter/lang/it.ts";
 import cardsEn from "./tricks/CardPrinter/lang/en.ts";
 import cardsIt from "./tricks/CardPrinter/lang/it.ts";
 import boardEn from "./tricks/BoardGenerator/lang/en.ts";
@@ -27,7 +27,7 @@ const shared: Record<"en" | "it", Record<string, string>> = {
     reset: "Reset tool", resetConfirm: "Delete the data saved for this tool?",
     sidebarTools: "Tools", sidebarLanguage: "Language",
     expandSidebar: "Expand sidebar", collapseSidebar: "Collapse sidebar", openMenu: "Open menu", closeMenu: "Close menu",
-    processing: "Processing…", pdfBooklet: "PDF Booklet",
+    processing: "Processing…", pdfBooklet: "PDF Printer",
     cardPrinter: "Card Printer", boardGenerator: "Board Generator", gamesCompendium: "Good Games Compendium", resources: "Resources", brandHome: "Trickster home",
     previewPdf: "Preview PDF", pdfPreviewLabel: "PDF preview",
     pdfPreviewTitle: "Your printable sheet", pdfPreviewClose: "Close preview",
@@ -46,7 +46,7 @@ const shared: Record<"en" | "it", Record<string, string>> = {
     reset: "Reinizializza strumento", resetConfirm: "Vuoi eliminare i dati salvati per questo strumento?",
     sidebarTools: "Strumenti", sidebarLanguage: "Lingua",
     expandSidebar: "Espandi", collapseSidebar: "Comprimi", openMenu: "Apri menu", closeMenu: "Chiudi menu",
-    processing: "Elaborazione in corso…", pdfBooklet: "PDF Booklet",
+    processing: "Elaborazione in corso…", pdfBooklet: "Stampa PDF",
     cardPrinter: "Stampa Carte", boardGenerator: "Generatore di Tavoliere", gamesCompendium: "Giochi Belli Riuniti", resources: "Risorse", brandHome: "Pagina iniziale di PnPTrickster",
     previewPdf: "Anteprima PDF", pdfPreviewLabel: "Anteprima PDF",
     pdfPreviewTitle: "Il tuo foglio stampabile", pdfPreviewClose: "Chiudi anteprima",

@@ -2,8 +2,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { importTypeScript } = require("./load-typescript.cjs");
 
-const operations = importTypeScript("../src/tricks/PdfBooklet/operations.ts");
-const model = importTypeScript("../src/tricks/PdfBooklet/model.ts");
+const operations = importTypeScript("../src/tricks/PdfPrinter/operations.ts");
+const model = importTypeScript("../src/tricks/PdfPrinter/model.ts");
 const pdfLib = import("../vendor/pdf-lib.esm.min.js");
 const asFile = bytes => ({ arrayBuffer: async () => Uint8Array.from(bytes).buffer });
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.0001, `${actual} should equal ${expected}`);
@@ -29,7 +29,7 @@ async function formText(page) {
 
 test("booklet transforms accept valid blank PDF pages", async () => {
   const { PDFDocument } = await import("../vendor/pdf-lib.esm.min.js");
-  const { joinPagesSideBySide, splitPagesInHalf } = await importTypeScript("../src/tricks/PdfBooklet/operations.ts");
+  const { joinPagesSideBySide, splitPagesInHalf } = await importTypeScript("../src/tricks/PdfPrinter/operations.ts");
   const source = await PDFDocument.create();
   source.addPage([200, 300]);
   source.addPage([200, 300]);

@@ -19,7 +19,7 @@ function paperFromDimensions({ sheetWidth, sheetHeight }: BookletOptions): Paper
     (w === sheetWidth && h === sheetHeight) || (h === sheetWidth && w === sheetHeight))?.[0] as Paper | undefined) ?? "custom";
 }
 
-export default function PdfBooklet() {
+export default function PdfPrinter() {
   const { t } = useLocalization();
   const input = useRef<HTMLInputElement>(null);
   const changedByUser = useRef(false);
@@ -103,6 +103,20 @@ export default function PdfBooklet() {
     setSplit({ ...DEFAULT_SPLIT, overrides: {} });
   }
 
+  async function previewOriginal() {
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      await window.showPdfPreview(bytes, file.name);
+    } catch (error) {
+      console.error(error);
+      setStatus("pdfError");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function process(kind: "booklet" | "split", preview = false) {
     if (!file || unavailable || (kind === "booklet" && layoutError)) return;
     setBusy(true);
@@ -164,6 +178,7 @@ export default function PdfBooklet() {
             onChange={(event) => { chooseFile(event.target.files?.[0]); event.target.value = ""; }} />
         </div>
       </div>
+      {file && <div className="pdf-actions"><Button disabled={busy} onClick={() => void previewOriginal()}>{t("previewOriginal")}</Button></div>}
       <fieldset className="booklet-settings" disabled={busy}>
         <legend>{t("printSettings")}</legend>
         <div className="booklet-fields">

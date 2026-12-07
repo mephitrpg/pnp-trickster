@@ -29,7 +29,7 @@ test("localization uses the hash locale and route, with English fallback", async
 });
 
 test("English and Italian dictionaries contain the same messages", async () => {
-  for (const directory of ["../src/pages/Home/lang", "../src/pages/GamesCompendium/lang", "../src/pages/Resources/lang", "../src/tricks/PdfBooklet/lang", "../src/tricks/CardPrinter/lang", "../src/tricks/BoardGenerator/lang", "../src/tricks/ModPreview/lang"]) {
+  for (const directory of ["../src/pages/Home/lang", "../src/pages/GamesCompendium/lang", "../src/pages/Resources/lang", "../src/tricks/PdfPrinter/lang", "../src/tricks/CardPrinter/lang", "../src/tricks/BoardGenerator/lang", "../src/tricks/ModPreview/lang"]) {
     const english = (await importTypeScript(`${directory}/en.ts`)).default;
     const italian = (await importTypeScript(`${directory}/it.ts`)).default;
     assert.deepEqual(Object.keys(italian).sort(), Object.keys(english).sort(), directory);

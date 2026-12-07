@@ -8,7 +8,7 @@ import { LocalizationProvider, useLocalization } from "./LocalizationProvider";
 import { locales, normalizeLocation, setActiveLocalization, type Locale, type Location, type Route } from "./localization";
 import { subscribeTrickMessages } from "./trick-messages";
 
-const PdfBooklet = lazy(() => import("./tricks/PdfBooklet/PdfBooklet"));
+const PdfPrinter = lazy(() => import("./tricks/PdfPrinter/PdfPrinter"));
 const CardPrinter = lazy(() => import("./tricks/CardPrinter/CardPrinter"));
 const ModPreview = lazy(() => import("./tricks/ModPreview/ModPreview"));
 
@@ -46,7 +46,7 @@ function Workspace({ route, locale }: { route: Route; locale: Locale }) {
   useEffect(() => subscribeTrickMessages("card-printer", () => setCardPrinterLoaded(true)), []);
   return <>
     <Suspense fallback={<div className="tool-page" role="status">{t("processing")}</div>}>
-      {route === "pdf-booklet" ? <PdfBooklet /> : route === "mod-preview" ? <ModPreview /> : route === "home" ? <Home /> : route === "games-compendium" ? <GamesCompendium /> : route === "resources" ? <Resources /> : null}
+      {route === "pdf-booklet" ? <PdfPrinter /> : route === "mod-preview" ? <ModPreview /> : route === "home" ? <Home /> : route === "games-compendium" ? <GamesCompendium /> : route === "resources" ? <Resources /> : null}
       {cardPrinterLoaded && <div hidden={route !== "card-printer"}><CardPrinter key={locale} /></div>}
     </Suspense>
     {boardLoaded && <div className="board-generator-page" hidden={route !== "board-generator"}><BoardGenerator /></div>}
