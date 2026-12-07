@@ -1,7 +1,7 @@
 import net from "node:net";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 // Universal handlers available in Global and existing Object script contexts.
@@ -91,7 +91,8 @@ export function collectMeasurements({ timeoutMs = 10000, ttsPort = 39999, editor
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const result = await collectMeasurements();
-    const output = process.argv[2] || "tts-measurements.json";
+    const output = process.argv[2] || "artifacts/local/tts-measurements.json";
+    if (!process.argv[2]) await mkdir("artifacts/local", { recursive: true });
     await writeFile(output, JSON.stringify(result, null, 2) + "\n");
     console.log(`Saved ${result.objects.length} asset measurements to ${output}`);
   } catch (error) { console.error(error.message, error.detail || ""); process.exitCode = 1; }

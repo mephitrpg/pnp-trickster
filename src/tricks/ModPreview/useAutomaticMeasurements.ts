@@ -3,7 +3,7 @@ import { mergeMeasurements, parseMeasurements, type TtsMeasurements } from "./me
 
 const CACHE_KEY = "pnp-trickster-tts-measurements-v1";
 export const MEASUREMENT_INTERVAL_MS = 2000;
-const projectExports = import.meta.glob("../../../tts-measurements.json", { eager: true, import: "default" });
+const projectExports = import.meta.glob("../../../artifacts/local/tts-measurements.json", { eager: true, import: "default" });
 export function useAutomaticMeasurements(enabled: boolean, scope: string) {
   const [measurements, setMeasurements] = useState<TtsMeasurements | null>(() => {
     let project: TtsMeasurements | null = null;

@@ -6,6 +6,7 @@ storybook-static/
 
 # Test and browser automation artifacts
 artifacts/
+output/
 .playwright-mcp/
 .chrome-codex-profile/
 .chrome-debug-profile/
