@@ -18,8 +18,8 @@ export function stageModel(object: THREE.Object3D, scale: Axes) {
 export function createStage() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x141a2b);
-  scene.add(new THREE.HemisphereLight(0xe6e5ff, 0x45445d, 2.5));
-  const light = new THREE.DirectionalLight(0xffffff, 3);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6e5ff, 2.5));
+  const light = new THREE.DirectionalLight(0xffffff, 1);
   light.position.set(3, 5, 4);
   scene.add(light);
   const camera = new THREE.PerspectiveCamera(38, 1, .01, 100);

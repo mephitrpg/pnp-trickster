@@ -1,0 +1,21 @@
+.dpi-select { display: flex; align-items: stretch; gap: 8px; min-width: 0; margin-top: 5px; }
+.dpi-select-field { position: relative; flex: 1 1 auto; min-width: 0; }
+.dpi-select .dpi-select-field { overflow: visible; }
+.dpi-select-field:hover:has(> .dpi-select-toggle:enabled):not(:focus-within) { border-color: #aaa0ff; }
+.dpi-select .number-stepper { min-width: 0; max-width: none; margin-top: 0; }
+.dpi-select-small .dpi-select-toggle { top: 2px; bottom: 2px; }
+.dpi-select-field.is-open { z-index: 2; }
+.dpi-select .dpi-select-input { padding-right: 35px !important; }
+.dpi-select .dpi-select-input[readonly] { cursor: default; text-overflow: ellipsis; }
+.dpi-select .dpi-select-toggle { position: absolute; top: 2px; right: 2px; bottom: 2px; box-sizing: border-box; display: grid; place-items: center; width: 25px; min-width: 0; max-width: none; padding: 0; border: 0; border-radius: 0 4px 4px 0; background: transparent; color: #aaa0ff; cursor: pointer; }
+.dpi-select .dpi-select-toggle:enabled:hover, .dpi-select .dpi-select-toggle[aria-expanded=true] { background: #413b64; color: #ece7ff; }
+.dpi-select-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.dpi-select-options { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; left: 0; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 4px; list-style: none; border: 1px solid #39425f; border-radius: 7px; background: #171d31; box-shadow: 0 8px 24px #0006; color: #e9ecf7; font-size: 12px; }
+.dpi-select-options li { padding: 8px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.dpi-select-options li[aria-selected=true] { color: #c5b7ff; font-weight: 600; }
+.dpi-select-options li:hover, .dpi-select-options li.is-active { background: #413b64; color: #ece7ff; }
+.dpi-select .dpi-select-reset { box-sizing: border-box; display: grid; align-self: stretch; flex: 0 0 34px; place-items: center; width: 34px; height: auto; min-height: 0; padding: 0; border: 1px solid rgba(184,191,229,.3); border-radius: 6px; background: transparent; color: #aaa0ff; cursor: pointer; }
+.dpi-select-small .dpi-select-reset { width: 30px; flex-basis: 30px; }
+.dpi-select .dpi-select-reset:enabled:hover { background: #413b64; color: #ece7ff; }
+.dpi-select .dpi-select-reset:focus-visible { outline: 2px solid #b8adff; outline-offset: 2px; }
+.dpi-select-reset svg, .dpi-select-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

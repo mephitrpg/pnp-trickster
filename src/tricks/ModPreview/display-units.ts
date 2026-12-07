@@ -1,11 +1,17 @@
+import { stabilizeNumber } from "../../utils/number";
+
 const INCH_FRACTION_DENOMINATOR = 32;
 
 export function formatRoundedMillimeters(value: number, locale: string) {
   return formatRoundedInteger(value, locale);
 }
 
+export function formatRoundedCentimeters(value: number, locale: string) {
+  return (Math.round(stabilizeNumber(value * 10)) / 10).toLocaleString(locale, { maximumFractionDigits: 1 });
+}
+
 export function formatRoundedInteger(value: number, locale: string) {
-  return Math.round(stabilize(value)).toLocaleString(locale);
+  return Math.round(stabilizeNumber(value)).toLocaleString(locale);
 }
 
 export function formatInchFraction(value: number, locale: string) {
@@ -29,10 +35,6 @@ function greatestCommonDivisor(a: number, b: number): number {
   return a;
 }
 
-function stabilize(value: number) {
-  return Math.round(value * 1_000_000_000) / 1_000_000_000;
-}
-
 function roundedInchTicks(value: number) {
-  return Math.round(stabilize(value * INCH_FRACTION_DENOMINATOR));
+  return Math.round(stabilizeNumber(value * INCH_FRACTION_DENOMINATOR));
 }

@@ -3,6 +3,46 @@ const test = require("node:test");
 const net = require("node:net");
 const { importTypeScript } = require("./load-typescript.cjs");
 
+test("indexed measurement lookup keeps the same results, including ambiguous matches", async () => {
+  const { findMeasurement, measurementIndex } = await importTypeScript("../src/tricks/ModPreview/measurements.ts");
+  const item = { guid: "one", name: "Token", imageUrl: "https://host/token", thickness: .2, scale: { x: 1, y: 1, z: 1 }, size: { x: 1, y: .2, z: 1 } };
+  const ref = { imageType: "token", role: "image", url: item.imageUrl, scale: [1, 1, 1], tokenThickness: .2 };
+  const data = { objects: [item] };
+  assert.equal(findMeasurement(ref, data, measurementIndex(data)), findMeasurement(ref, data));
+  data.objects.push({ ...item, guid: "two", size: { ...item.size, x: 2 } });
+  assert.equal(findMeasurement(ref, data, measurementIndex(data)), undefined);
+});
+
+test("ordinary measurements stay read-only and geometry refresh is explicit with fresh observer history", async () => {
+  const {measurementScript} = await import('../scripts/tts-measure.mjs');
+  const normal = measurementScript('normal');
+  assert.equal(normal.includes('obj.setScale('), false);
+  assert.equal(normal.includes('__REFRESH_BOUNDS__'), false);
+  assert.throws(() => measurementScript('refresh', {refreshBounds: true}), /Invalid bounds refresh scope/);
+  const explicit = measurementScript('refresh', {refreshBounds: ['token']});
+  assert.ok(explicit.includes('obj.setScale(scale)'));
+  assert.ok(explicit.includes('if true and observer then observer.stop()'));
+  assert.equal(explicit.includes('transform.set('), false);
+  assert.ok(explicit.includes('if not boundsRefreshGuids[guid] then return end'));
+  assert.ok(explicit.includes('body.set("mass", mass)'));
+});
+
+test("attached model export applies full runtime bounds and identifies the attached token", async () => {
+  const { extractReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  const { parseMeasurements, findMeasurement, measuredModelMetrics } = await importTypeScript("../src/tricks/ModPreview/measurements.ts");
+  const attached = { GUID: "token", Name: "Custom_Token", Nickname: "Solar System" };
+  const [ref] = extractReferences({ Name: "Custom_Model_Bag", GUID: "bag", Nickname: "Solar Systems", Transform: { scaleX: 7, scaleY: .1, scaleZ: 4 }, CustomMesh: { MeshURL: "https://host/model" }, ChildObjects: [attached] });
+  assert.deepEqual(ref.attachedObjects, [{ guid: "token", name: "Solar System", sourceName: "Custom_Token" }]);
+  const capture = parseMeasurements({ source: "pnp-trickster-tts-bounds-v1", objects: [{ guid: "bag", name: ref.name, kind: "mesh", imageUrl: ref.url, scale: { x: 7, y: .1, z: 4 }, size: { x: 7, y: .15, z: 4.2 }, attachments: 1, attachedObjects: ref.attachedObjects, container: true, quantity: 16 }] });
+  const reading = findMeasurement(ref, capture);
+  assert.deepEqual(reading.attachedObjects, ref.attachedObjects);
+  const result = measuredModelMetrics([1, 1, 1], reading, 25.4, 1);
+  assert.deepEqual(result.units, [7, .15, 4.2]);
+  assert.ok(Math.abs(result.mm[1] - 3.81) < 1e-9, "runtime bounds already include the attached token and JSON scale");
+  assert.ok(Math.abs(result.percent[1] - 381) < 1e-9);
+  assert.equal(findMeasurement({ ...ref, guids: ["other"] }, capture), undefined);
+});
+
 test("runtime measurements match URL, scale and thickness and map mesh bounds to print axes", async () => {
   const { parseMeasurements, findMeasurement, measuredPrintDimensions } = await importTypeScript("../src/tricks/ModPreview/measurements.ts");
   const object = { guid: "123456", name: "Token", imageUrl: "https://host/token", thickness: .2, scale: { x: .3, y: 1, z: .3 }, size: { x: 1, y: .4, z: 2 } };
@@ -15,7 +55,8 @@ test("runtime measurements match URL, scale and thickness and map mesh bounds to
   assert.equal(findMeasurement({ ...ref, tokenThickness: .4 }, data), undefined);
   assert.equal(findMeasurement({ ...ref, url: "https://other/token" }, data), undefined);
   assert.equal(findMeasurement(ref, { ...data, objects: [object, { ...object, size: { x: 9, y: .4, z: 2 } }] }), undefined);
-  assert.equal(findMeasurement(ref, { ...data, objects: [{ ...object, attachments: 1, renderers: 2 }] }).guid, "123456");
+  assert.equal(findMeasurement(ref, { ...data, objects: [{ ...object, attachments: 1, renderers: 2 }] }), undefined, "attached geometry requires the same GUID");
+  assert.equal(findMeasurement({ ...ref, guids: [object.guid], hasAttachments: true }, { ...data, objects: [{ ...object, attachments: 1, renderers: 2 }] }).guid, object.guid);
   assert.equal(findMeasurement(ref, { ...data, objects: [{ ...object, quantity: 4 }] }), undefined);
   assert.throws(() => parseMeasurements({ source: "other", objects: [] }));
 });
@@ -66,7 +107,7 @@ test("OBJ models and their textures match runtime geometry independently of toke
   assert.equal(findMeasurement(models[0], { objects: [reading, { ...reading, size: { ...reading.size, x: 10 } }] }), undefined);
   const refreshed = mergeMeasurements(capture, { ...capture, objects: [{ ...reading, size: { x: 10, y: 12, z: 16 } }] });
   assert.equal(findMeasurement(textures[0], refreshed).size.x, 10);
-  assert.deepEqual(measuredModelMetrics([2, 3, 4], reading, 10, .5, 2), { units: [8, 9, 12], mm: [40, 45, 60], percent: [1000, 750, 750] });
+  assert.deepEqual(measuredModelMetrics([2, 3, 4], reading, 10, 2), { units: [8, 9, 12], mm: [80, 90, 120], percent: [2000, 1500, 1500] });
 });
 
 test("custom images and shared card backs use object bounds while unrelated images stay unmatched", async () => {
@@ -100,7 +141,13 @@ test("spread cards retain separate entries while matching the deck scale", async
   assert.ok(back.every(ref => ref.guids?.length === 1));
   assert.ok(back.every(ref => JSON.stringify(ref.scale) === JSON.stringify([1.47006345, 1, 1.47006345])));
   const reading = { kind: "card", guid: card.GUID, imageUrl: "back.png", columns: 1, rows: 1, quantity: -1, scale: { x: 1.47006344795227, y: 1, z: 1.47006344795227 }, size: { x: 2.92879867553711, y: .0272097978740931, z: 4.50203037261963 } };
-  assert.ok(back.every(ref => findMeasurement(ref, { objects: [reading] }) === reading));
+  assert.equal(findMeasurement(back.find(ref => ref.containerKind === "deck"), { objects: [reading] }), undefined, "a card cannot supply a deck's bounds");
+  assert.equal(findMeasurement(back.find(ref => ref.guids.includes(card.GUID)), { objects: [reading] }), reading);
+  const stack = { ...reading, guid: deck.GUID, quantity: 12, size: { ...reading.size, y: .157398223876953 } };
+  assert.equal(findMeasurement(back.find(ref => ref.containerKind === "deck"), { objects: [stack] }), stack, "a measured deck keeps its pile height");
+  const { mergeMeasurements } = await importTypeScript("../src/tricks/ModPreview/measurements.ts");
+  const merged = mergeMeasurements({ objects: [stack] }, { objects: [reading] });
+  assert.equal(merged.objects.length, 2, "a drawn card must not erase the saved deck bounds");
   const bagRefs = extractImageReferences({ Name: "Bag", GUID: "bag", Transform: deck.Transform, ContainedObjects: [card] });
   assert.deepEqual(bagRefs[0].scale, [1.43204689, 1, 1.43204689], "bags preserve contained objects' scales");
   const separate = extractImageReferences({ ObjectStates: [deck, card] }).filter(ref => ref.url === "back.png");

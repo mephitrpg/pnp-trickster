@@ -10,7 +10,8 @@ Mod Preview is available at `#it-IT/mod-preview` and `#en-GB/mod-preview`. Choos
 
 Print dimensions use the geometry bounds multiplied by the JSON object's scale and an editable model-unit conversion (default 25.4 mm per unit). Normal folders use a scale of 1 and default to 1 mm per file unit. The slicer percentage also accounts for the slicer's file-unit conversion (default 1 mm per unit). These are estimates under the selected unit assumptions, before object rotation; scripts, attachment parent transforms, built-in objects and asset bundles are not evaluated. Change any target dimension to resize proportionally. For different X/Y/Z percentages, disable uniform scaling in the slicer and check axis orientation after import.
 
-Use Node.js 22 or newer.
+Use Node.js 24 LTS (Node.js 22.12 or newer is also supported).
+With NVM for Windows, run `nvm use 24.22.2` to select the version recorded in `.nvmrc`.
 
 ```sh
 npm ci
@@ -20,6 +21,8 @@ npm test
 npm run build
 npm run preview
 ```
+
+Run `npm run storybook` to browse and interact with the components in `src/components` at `http://localhost:6006`. Add `*.stories.tsx` files alongside components to include more examples. Use `npm run build-storybook` to generate a static version in `storybook-static`.
 
 The production preview uses the same `/pnp-trickster/` path as the GitHub Pages project site.
 

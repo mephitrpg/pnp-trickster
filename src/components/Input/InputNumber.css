@@ -1,0 +1,20 @@
+.number-stepper { position: relative; display: block; width: 100%; min-width: 0; height: 36px; box-sizing: border-box; margin-top: 5px; overflow: hidden; border: 1px solid rgba(184,191,229,.3); border-radius: 6px; background: transparent; }
+.number-stepper input[type="number"] { display: block; width: 100%; height: 100%; min-width: 0; box-sizing: border-box; margin: 0 !important; padding: 6px 35px 6px 8px !important; border: 0 !important; border-radius: 0 !important; outline: none; box-shadow: none; appearance: textfield; -moz-appearance: textfield; background: transparent !important; color-scheme: dark; }
+.number-stepper .number-stepper-text { display: block; width: 100%; height: 100%; min-width: 0; box-sizing: border-box; margin: 0 !important; padding: 6px 8px !important; border: 0 !important; border-radius: 0 !important; outline: none; box-shadow: none; background: transparent !important; color: #edf0fa; font: inherit; }
+.number-stepper:hover:has(> input:enabled:not([readonly])):not(:focus-within) { border-color: #aaa0ff; }
+.number-stepper:focus-within { border-color: #aaa0ff; box-shadow: 0 0 0 1px #aaa0ff; }
+.number-stepper:has(> input:disabled) { opacity: .5; border-color: rgba(184,191,229,.2); background: rgba(184,191,229,.06); cursor: not-allowed; }
+.number-stepper > input:disabled { cursor: not-allowed; }
+.number-stepper input[type="number"]:focus-visible, .number-stepper .number-stepper-text:focus-visible { outline: none; }
+.number-stepper input[type="number"]::-webkit-inner-spin-button, .number-stepper input[type="number"]::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+.number-stepper-controls { position: absolute; inset: 0 0 0 auto; width: 27px; display: flex; flex-direction: column; padding-top: 5px; box-sizing:border-box; }
+.number-stepper-button { width: 27px; min-height: 0; height: auto; flex: 1 1 50%; padding: 0; border: 0; display: grid; place-items: center; background: transparent; color: #aaa0ff; font-size: 0; cursor: pointer; }
+.number-stepper-button::before { content: ""; width: 0; height: 0; border-right: 4px solid transparent; border-left: 4px solid transparent; }
+.number-stepper-button:enabled:hover, .number-stepper-button:focus-visible { color: #f2f0ff; outline: none; }
+.number-stepper-button:disabled { opacity: .45; cursor: not-allowed; }
+.number-stepper-up::before { border-bottom: 5px solid currentColor; }
+.number-stepper-down::before { border-top: 5px solid currentColor; }
+.number-stepper-small { width: 100%; min-width: 70px; max-width: 120px; height: 30px; box-sizing: border-box; }
+.number-stepper-small input[type="number"], .number-stepper-small .number-stepper-text { height: 28px; padding: 5px 7px !important; font-size: 12px; font-variant-numeric: tabular-nums; text-align: left; }
+.number-stepper-small input[type="number"] { padding-right: 35px !important; }
+.number-stepper-small .number-stepper-controls { padding-top: 3px; }

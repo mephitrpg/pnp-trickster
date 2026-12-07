@@ -41,7 +41,7 @@ test('RAWT is matched separately from preview images and reconstructs without PN
  const {matchRawTextures,inspectFolder}=await importTypeScript('../src/tricks/ModPreview/model.ts');
  const {loadOfflineToken}=await importTypeScript('../src/tricks/ModPreview/offline-token.ts');
  const raw={name:'httpshostlightning.rawt',webkitRelativePath:'Mod/Images Raw/httpshostlightning.rawt'};
- assert.deepEqual(matchRawTextures('https://host/lightning',[raw]),[raw]);
+ assert.equal(matchRawTextures('https://host/lightning',[raw]),raw);
  const folder=inspectFolder([raw,{name:'1.json',webkitRelativePath:'Mod/Workshop/1.json'}]);
  assert.deepEqual(folder.rawTextures,[raw]);assert.equal(folder.images.length,0);assert.equal(folder.models.length,0);
  const opaque=Buffer.alloc(16);opaque[0]=opaque[1]=255;

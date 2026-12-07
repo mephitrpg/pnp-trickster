@@ -1,5 +1,5 @@
 import { useState } from "react";
-import ImageLightbox from "../../components/ImageLightbox.tsx";
+import ImagePreview from "../../components/ImagePreview/ImagePreview.tsx";
 import { useLocalization } from "../../LocalizationProvider";
 import "./styles.css";
 
@@ -55,6 +55,7 @@ export default function GamesCompendium() {
         <p>{t("boardFold")}</p>
         <ReferenceImage name="build-board.jpg" alt={t.text("buildBoardAlt")} onOpen={openImage} />
         <p>{t("boardProtection")}</p>
+        <p>{t("boardChessPawns")}</p>
         <p>{t("boardChess")}</p>
         <ReferenceImage name="product-chess.jpg" alt={t.text("chessSetAlt")} onOpen={openImage} />
         <p>{t("lexibook")} <a href="https://www.amazon.com/Lexibook-Checkers-Backgammon-Chinese-Ladders/dp/B0C9M8QMLG" target="_blank" rel="noreferrer">Amazon.com</a> · <a href="https://www.amazon.it/Lexibook-Scacchi-Serpenti-delloca-Backgammon/dp/B08SBNNX8N" target="_blank" rel="noreferrer">Amazon.it</a></p>
@@ -76,7 +77,7 @@ export default function GamesCompendium() {
           <li><a href={asset("Universal Chess full - circle.pdf")} target="_blank">{t("piecesDragonCircle")}</a></li>
           <li><a href={asset("Universal Chess full - square.pdf")} target="_blank">{t("piecesDragonSquare")}</a></li>
         </ul>
-        <ReferenceImage name="hidetchi-jure-dragon.png" alt={t.text("piecesDragonCircle")} onOpen={openImage} />
+        <ReferenceImage name="hidetchi-jure-dragon.png" alt={t.text("piecesDragonImgAbstract")} onOpen={openImage} />
       </section>
 
       <section className="compendium-section compendium-cards-section" aria-labelledby="useful-links">
@@ -96,6 +97,6 @@ export default function GamesCompendium() {
       </section>
 
     </div>
-    {lightbox && <ImageLightbox src={lightbox.src} alt={lightbox.alt} closeLabel={t.text("pdfPreviewClose")} onClose={closeImage} />}
+    {lightbox && <ImagePreview src={lightbox.src} alt={lightbox.alt} closeLabel={t.text("pdfPreviewClose")} onClose={closeImage} />}
   </article>;
 }

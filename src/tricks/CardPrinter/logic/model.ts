@@ -1,4 +1,5 @@
 import { readImageDpi } from "../utils/image-dpi.ts";
+import { decodeTiff } from "../../../utils/tiff-decoder";
 
 export type CardScale = "stretch" | "cover" | "contain";
 export type Card = { selected: boolean; backSelected: boolean; isBack: boolean; backId: string | null; frontScale: CardScale; backScale: CardScale };
@@ -36,14 +37,11 @@ export function validImageFiles(files: FileList | File[] | null): File[] {
 }
 export async function prepareImageFile(file: File): Promise<File> {
   if (!(["image/tiff", "image/tif"].includes(file.type.toLowerCase()) || /\.tiff?$/i.test(file.name))) return file;
-  if (!window.UTIF) throw new Error("TIFF decoder unavailable");
   const bytes = await file.arrayBuffer();
-  const pages = window.UTIF.decode(bytes);
-  if (!pages.length) throw new Error("Invalid TIFF file");
-  window.UTIF.decodeImage(bytes, pages[0]);
+  const image = decodeTiff(bytes);
   const canvas = document.createElement("canvas");
-  canvas.width = pages[0].width; canvas.height = pages[0].height;
-  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(window.UTIF.toRGBA8(pages[0])), canvas.width, canvas.height), 0, 0);
+  canvas.width = image.width; canvas.height = image.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(image.pixels, canvas.width, canvas.height), 0, 0);
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("TIFF conversion failed")), "image/png"));
   return new File([blob], file.name.replace(/\.tiff?$/i, ".png"), { type: "image/png" });
 }

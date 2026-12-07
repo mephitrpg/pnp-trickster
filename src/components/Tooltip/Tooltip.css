@@ -1,0 +1,3 @@
+.tooltip-trigger { position: relative; cursor: help; }
+.tooltip-content { position: absolute; z-index: 2; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%); padding: 4px 7px; border: 1px solid #454f70; border-radius: 5px; background: #252b45; color: #f4f5fb; font-size: 11px; white-space: nowrap; pointer-events: none; display: none; }
+.tooltip-trigger:hover .tooltip-content, .tooltip-trigger:focus-within .tooltip-content { display: block; }

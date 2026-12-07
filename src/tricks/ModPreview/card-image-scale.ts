@@ -1,12 +1,11 @@
 import type { Axes } from "./model";
 import type { ImageSize } from "./token-image-scale";
 
-// Standard rectangular card print geometry. CardManager adapts only X by
-// (sheet aspect / grid aspect) * 1.4286. These values describe the supported
-// card footprint, rather than the oversized visual frame used by TTS.
-// These are estimates: scripts and custom/DLC card meshes may alter the result.
-const CARD_WIDTH = 1.687 / 1.4286;
-const CARD_HEIGHT = 1.687;
+// Standard rectangular TTS card mesh, calibrated from the normalized visual
+// bounds of ENTROPY's Missions deck and checked against two other decks.
+// CardManager adapts X by the cell aspect * 1.4286. Custom/DLC meshes may vary.
+const CARD_WIDTH = 2.143731395155301;
+const CARD_HEIGHT = 3.06247351356892;
 const ASPECT_MULTIPLIER = 1.4286;
 
 export function offlineCardUnits(pixels: ImageSize, columns: number, rows: number, scale: Axes): ImageSize | null {

@@ -1,0 +1,841 @@
+[
+  {
+    "filename": "01-solo-singole.pdf",
+    "title": "Solo pagine singole",
+    "description": "Copertina, sei singole interne e retrocopertina. Nessun taglio.",
+    "expected": {
+      "sourcePages": 8,
+      "readingPages": 8,
+      "blankPages": 0,
+      "duplexSheets": 2,
+      "pdfSides": 4
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          2,
+          2
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          3,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          4,
+          4
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          5,
+          5
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          6,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          8,
+          8
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "02-singole-e-doppie.pdf",
+    "title": "Singole alternate a doppie",
+    "description": "Tre doppie affiancate alternate a singole, con copertine intere.",
+    "expected": {
+      "sourcePages": 7,
+      "readingPages": 10,
+      "blankPages": 2,
+      "duplexSheets": 3,
+      "pdfSides": 6
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          4,
+          4
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          5,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          8,
+          9
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          10,
+          10
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "03-triple-e-quadruple.pdf",
+    "title": "Triple e quadruple",
+    "description": "Tripla, quadrupla e tripla affiancate, tra copertina e retrocopertina.",
+    "expected": {
+      "sourcePages": 5,
+      "readingPages": 12,
+      "blankPages": 0,
+      "duplexSheets": 3,
+      "pdfSides": 6
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          4
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 4,
+        "mode": "vertical",
+        "readingPages": [
+          5,
+          8
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          9,
+          11
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          12,
+          12
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "04-dall-alto-al-basso.pdf",
+    "title": "Tagli dall'alto al basso",
+    "description": "Doppia, tripla e quadrupla sovrapposte, alternate a singole.",
+    "expected": {
+      "sourcePages": 6,
+      "readingPages": 12,
+      "blankPages": 0,
+      "duplexSheets": 3,
+      "pdfSides": 6
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "horizontal",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "horizontal",
+        "readingPages": [
+          4,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 4,
+        "mode": "horizontal",
+        "readingPages": [
+          8,
+          11
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          12,
+          12
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "05-misto-da-una-a-sei.pdf",
+    "title": "Misto da una a sei pagine",
+    "description": "Singole, doppie, triple, quadrupla, quintupla e sestupla nei due assi.",
+    "expected": {
+      "sourcePages": 11,
+      "readingPages": 29,
+      "blankPages": 3,
+      "duplexSheets": 8,
+      "pdfSides": 16
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "horizontal",
+        "readingPages": [
+          4,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 4,
+        "mode": "vertical",
+        "readingPages": [
+          8,
+          11
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 5,
+        "mode": "horizontal",
+        "readingPages": [
+          12,
+          16
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          17,
+          19
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "horizontal",
+        "readingPages": [
+          20,
+          21
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          22,
+          22
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 6,
+        "mode": "vertical",
+        "readingPages": [
+          23,
+          28
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          29,
+          29
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "06-ruotate-e-ritagliate.pdf",
+    "title": "Pagine ruotate e ritagliate",
+    "description": "Rotazioni PDF di 90, 180 e 270 gradi e CropBox con origine spostata.",
+    "expected": {
+      "sourcePages": 7,
+      "readingPages": 14,
+      "blankPages": 2,
+      "duplexSheets": 4,
+      "pdfSides": 8
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 10
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 90,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          4,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 180,
+        "cropMarginMm": 8
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 270,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 4,
+        "mode": "horizontal",
+        "readingPages": [
+          8,
+          11
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 90,
+        "cropMarginMm": 12
+      },
+      {
+        "parts": 2,
+        "mode": "horizontal",
+        "readingPages": [
+          12,
+          13
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 270,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          14,
+          14
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 180,
+        "cropMarginMm": 10
+      }
+    ]
+  },
+  {
+    "filename": "07-dispari-senza-retrocopertina.pdf",
+    "title": "Dispari senza retrocopertina",
+    "description": "Copertina, doppia, tripla e singola finale: sette pagine di lettura.",
+    "expected": {
+      "sourcePages": 4,
+      "readingPages": 7,
+      "blankPages": 1,
+      "duplexSheets": 2,
+      "pdfSides": 4
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {}
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          4,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          7,
+          7
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  },
+  {
+    "filename": "08-copertine-stesso-formato.pdf",
+    "title": "Copertine dello stesso formato",
+    "description": "Copertine larghe quanto le doppie: mantenerle intere manualmente.",
+    "expected": {
+      "sourcePages": 5,
+      "readingPages": 9,
+      "blankPages": 3,
+      "duplexSheets": 3,
+      "pdfSides": 6
+    },
+    "finishedPageMm": {
+      "width": 140,
+      "height": 200
+    },
+    "split": {
+      "mode": "auto",
+      "parts": 2,
+      "position": 50,
+      "singlePageAspect": 0.7,
+      "overrides": {
+        "0": "single",
+        "4": "single"
+      }
+    },
+    "originals": [
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          1,
+          1
+        ],
+        "sectionWidthMm": 280,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          2,
+          3
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 3,
+        "mode": "vertical",
+        "readingPages": [
+          4,
+          6
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 2,
+        "mode": "vertical",
+        "readingPages": [
+          7,
+          8
+        ],
+        "sectionWidthMm": 140,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      },
+      {
+        "parts": 1,
+        "mode": "single",
+        "readingPages": [
+          9,
+          9
+        ],
+        "sectionWidthMm": 280,
+        "sectionHeightMm": 200,
+        "rotation": 0,
+        "cropMarginMm": 0
+      }
+    ]
+  }
+]

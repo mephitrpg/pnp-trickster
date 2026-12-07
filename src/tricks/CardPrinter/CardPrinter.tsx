@@ -3,7 +3,7 @@ import { CardFrontsArea } from "./CardFrontsArea/CardFrontsArea.tsx";
 import { CardBacksArea } from "./CardBacksArea/CardBacksArea.tsx";
 import { PrintSettingsArea } from "./PrintSettingsArea/PrintSettingsArea.tsx";
 import { CardsArea } from "./CardsArea/CardsArea.tsx";
-import ImageLightbox from "../../components/ImageLightbox.tsx";
+import ImagePreview from "../../components/ImagePreview/ImagePreview.tsx";
 import { useCardPrinter } from "./logic/useCardPrinter.ts";
 import { IMAGE_ACCEPT } from "./logic/model.ts";
 import { useLocalization } from "../../LocalizationProvider.tsx";
@@ -55,6 +55,6 @@ export default function CardPrinter() {
         </div>
       </div>
     </div>
-    {controller.lightbox && <ImageLightbox src={controller.lightbox.src} alt={controller.lightbox.alt} closeLabel={t.text("closePreview")} onClose={() => controller.setLightbox(null)} />}
+    {controller.lightbox && <ImagePreview src={controller.lightbox.src} alt={controller.lightbox.alt} closeLabel={t.text("closePreview")} onClose={() => controller.setLightbox(null)} />}
   </section>;
 }

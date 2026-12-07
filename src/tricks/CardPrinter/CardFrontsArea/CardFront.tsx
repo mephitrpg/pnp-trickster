@@ -4,7 +4,7 @@ import { useLocalization } from "../../../LocalizationProvider.tsx";
 import RemoveIcon from "../utils/RemoveIcon.tsx";
 import type { Sprite } from "../logic/model.ts";
 import type { CardPrinterController } from "../logic/useCardPrinter.ts";
-import { NumberStepper } from "../components/NumberStepper.tsx";
+import { Input } from "../../../components/Input/Input.tsx";
 import { ASSUMED_SCAN_DPIS, imagePrintSize } from "../utils/image-dpi.ts";
 
 function SizeEstimateDialog({ sprite, onClose }: { sprite: Sprite; onClose: () => void }) {
@@ -65,8 +65,8 @@ export function CardFront({ sprite, controller }: { sprite: Sprite; controller: 
       </div>}
       <div className="grid-inputs">
         {sprite.gridType !== "detect" && <>
-          <label>{t("horizontalCards")}<NumberStepper value={sprite.columns} max={12} disabled={sprite.isGridLoading} onChange={(value) => void controller.updateGrid(sprite.id, "columns", value)} /></label>
-          <label>{t("verticalCards")}<NumberStepper value={sprite.rows} max={12} disabled={sprite.isGridLoading} onChange={(value) => void controller.updateGrid(sprite.id, "rows", value)} /></label>
+          <label>{t("horizontalCards")}<Input type="number" value={sprite.columns} max={12} disabled={sprite.isGridLoading} onChange={(value) => void controller.updateGrid(sprite.id, "columns", value)} /></label>
+          <label>{t("verticalCards")}<Input type="number" value={sprite.rows} max={12} disabled={sprite.isGridLoading} onChange={(value) => void controller.updateGrid(sprite.id, "rows", value)} /></label>
         </>}
         {showEstimate && (sprite.dpi ? <small className="card-size-estimate"><span className="card-size-estimate-title">{t("cardSize")}</span><strong>{width.toFixed(1)} × {height.toFixed(1)} mm</strong><small>{Math.round((sprite.dpi.x + sprite.dpi.y) / 2)} {t("dpi")}</small></small>
           : <button className="action-button secondary show-card-size-estimate" type="button" onClick={() => setEstimateOpen(true)}>{t("viewCardSizeEstimation")}</button>)}

@@ -22,7 +22,7 @@ export async function loadModel(file: File): Promise<{ object: THREE.Object3D; s
       for (let i = 0; i < (position?.array.length || 0); i++) {
         if (!Number.isFinite(position.array[i])) { disposeModel(object); throw new Error("Invalid geometry"); }
       }
-      child.geometry.computeVertexNormals();
+      if (!child.geometry.getAttribute("normal")) child.geometry.computeVertexNormals();
     }
   });
   const box = new THREE.Box3().setFromObject(object);

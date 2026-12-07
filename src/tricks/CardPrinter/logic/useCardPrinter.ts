@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { withLoading } from "../../loading-overlay.tsx";
+import { withWorkspaceLoading } from "../../../components/LoadingOverlay/LoadingOverlay.tsx";
 import type { Translator } from "../../../localization.ts";
 import { clearState, groupCardsByFront, imageDpi, initialState, initializeCards, loadImage, numberItems, orderedCards, prepareImageFile, readState, releaseImage, restoreState, saveState, validImageFiles, type Back, type CardScale, type PrinterState, type Region, type Sprite } from "./model.ts";
 import { createPreviewCache } from "./preview-cache.ts";
+import { acceptTrickMessages, subscribeTrickMessages } from "../../../trick-messages.ts";
 
 const spriteWorker = import("../workers/sprite-worker-client.ts");
 const detectionWorker = import("../workers/detection-worker-client.ts");
@@ -52,14 +53,42 @@ export function useCardPrinter(t: Translator) {
 
   useEffect(() => {
     mounted.current = true;
-    void withLoading(async () => {
+    let unsubscribe = () => {};
+    let processingMessages = false;
+    async function processMessages() {
+      if (processingMessages || !mounted.current) return;
+      processingMessages = true;
+      try {
+        while (mounted.current) {
+          const messages = acceptTrickMessages("card-printer");
+          if (!messages.length) break;
+          for (const message of messages) {
+            if (message.type !== "add-image" || !message.payload || typeof message.payload !== "object") continue;
+            const payload = message.payload as { file?: unknown; side?: unknown; columns?: unknown; rows?: unknown };
+            if (!(payload.file instanceof File)) continue;
+            if (payload.side === "front") await addSprites([payload.file], {
+              columns: typeof payload.columns === "number" && Number.isFinite(payload.columns) ? payload.columns : undefined,
+              rows: typeof payload.rows === "number" && Number.isFinite(payload.rows) ? payload.rows : undefined,
+            });
+            else if (payload.side === "back") await addBacks([payload.file]);
+          }
+        }
+      } catch (error) { console.warn("Unable to process CardPrinter message", error); }
+      finally { processingMessages = false; }
+    }
+    void withWorkspaceLoading(async () => {
       const saved = await readState();
       const restored = await restoreState(saved, await spriteWorker);
-      if (mounted.current) { stateRef.current = restored; publish(); }
+      if (mounted.current) {
+        stateRef.current = restored; publish();
+        unsubscribe = subscribeTrickMessages("card-printer", () => { void processMessages(); });
+        await processMessages();
+      }
       else restored.sprites.forEach((sprite) => { releaseImage(sprite.image); sprite.detectedTiles?.forEach((tile) => releaseImage(tile.image)); });
     }).catch((error) => console.warn("Unable to restore sprites", error));
     return () => {
       mounted.current = false;
+      unsubscribe();
       if (timer.current) clearTimeout(timer.current);
       if (dirty.current && stateRef.current.sprites.every((sprite) => !sprite.isGridLoading && Array.isArray(sprite.cards) && sprite.cards.length === sprite.rows * sprite.columns)) {
         void queueSave();
@@ -70,15 +99,17 @@ export function useCardPrinter(t: Translator) {
     };
   }, []);
 
-  async function addSprites(files: FileList | File[]) {
+  async function addSprites(files: FileList | File[], grid?: { columns?: number; rows?: number }) {
     const images = validImageFiles(files);
     if (!images.length) return;
-    await withLoading(async () => {
+    await withWorkspaceLoading(async () => {
       const worker = await spriteWorker;
       for (const original of images) {
         const [dpi, source] = await Promise.all([imageDpi(original), prepareImageFile(original)]);
         const image = await loadImage(source);
-        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, gridNumber: 0, gridType: "sprite", columns: 1, rows: 1, manualGrid: { columns: 1, rows: 1 }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
+        const columns = Math.max(1, Math.min(12, Math.floor(grid?.columns || 1)));
+        const rows = Math.max(1, Math.min(12, Math.floor(grid?.rows || 1)));
+        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
         stateRef.current.sprites.push(sprite);
         await initializeCards(stateRef.current, sprite, worker);
         publish();
@@ -88,7 +119,7 @@ export function useCardPrinter(t: Translator) {
   async function addBacks(files: FileList | File[]) {
     const images = validImageFiles(files);
     if (!images.length) return;
-    await withLoading(async () => {
+    await withWorkspaceLoading(async () => {
       for (const original of images) {
         const source = await prepareImageFile(original);
         stateRef.current.backs.push({ id: crypto.randomUUID(), kind: "file", name: "", fileName: original.name, source, image: await loadImage(source) });
@@ -273,7 +304,7 @@ export function useCardPrinter(t: Translator) {
     if (!selected.length) return;
     setBusy(true);
     try {
-      const bytes = await withLoading(async () => (await spriteWorker).createPdf({
+      const bytes = await withWorkspaceLoading(async () => (await spriteWorker).createPdf({
         sprites: current.sprites.filter((sprite) => sprite?.id && sprite.source).map(({ id, source, columns, rows, backIndex, detectedRects, detectedTiles }) => ({ id, source, columns, rows, backIndex, detectedRects, detectedTiles: detectedTiles?.filter((tile) => tile?.source).map((tile) => tile.source) })),
         backs: current.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, kind, spriteId, index, source }) => ({ id, kind, spriteId, index, source })),
         selected: selected.map(({ sprite, index }) => ({ spriteId: sprite.id, columns: sprite.columns, rows: sprite.rows, index, backId: sprite.cards[index].backId, frontScale: sprite.cards[index].frontScale, backScale: sprite.cards[index].backScale })),

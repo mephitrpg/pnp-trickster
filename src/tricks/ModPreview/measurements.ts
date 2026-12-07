@@ -1,7 +1,7 @@
-import { normalizeModelName, type Axes, type ModelReference } from "./model";
+import { normalizeModelName, type AttachedObject, type Axes, type ModelReference } from "./model";
 
 type Vector = { x: number; y: number; z: number };
-export type TtsMeasurement = { guid: string; name: string; imageUrl: string; kind?: "card" | "mesh" | "image"; container?: boolean; columns?: number; rows?: number; thickness?: number; scale: Vector; size: Vector; standUp?: boolean; mergeDistance?: number; secondaryUrl?: string; quantity?: number; attachments?: number; renderers?: number };
+export type TtsMeasurement = { guid: string; name: string; imageUrl: string; kind?: "card" | "mesh" | "image"; container?: boolean; columns?: number; rows?: number; thickness?: number; scale: Vector; size: Vector; standUp?: boolean; mergeDistance?: number; secondaryUrl?: string; quantity?: number; attachments?: number; attachedObjects?: AttachedObject[]; renderers?: number };
 export type TtsMeasurements = { source: "pnp-trickster-tts-bounds-v1"; capturedAt: string; objects: TtsMeasurement[]; observed?: TtsMeasurement[]; contained?: { guid: string; name: string; containerGuid: string }[]; errors?: { guid: string; reason: string; detail?: string }[]; runtimeObjects?: unknown[]; events?: Record<string, number> };
 
 // The runtime observer includes a compact object-data snapshot.  A shared
@@ -46,8 +46,12 @@ const sameSettings = (item: TtsMeasurement, ref: ModelReference) => (item.standU
   && (item.mergeDistance === undefined || ref.tokenMergeDistance === undefined || close(item.mergeDistance, ref.tokenMergeDistance));
 export function mergeMeasurements(previous: TtsMeasurements | null, next: TtsMeasurements): TtsMeasurements {
   if (!previous) return next;
+  const nextIndex = measurementIndex(next);
   const sameVariant = (a: TtsMeasurement, b: TtsMeasurement) => normalizeModelName(a.imageUrl) === normalizeModelName(b.imageUrl)
     && a.kind === b.kind && a.columns === b.columns && a.rows === b.rows
+    && !!(a.quantity && a.quantity > 1 && !a.container) === !!(b.quantity && b.quantity > 1 && !b.container)
+    && !!a.attachments === !!b.attachments
+    && (!(a.quantity && a.quantity > 1 && !a.container) && !a.attachments || a.guid === b.guid)
     && (["x", "y", "z"] as const).every(axis => close(a.scale[axis], b.scale[axis]))
     && (a.standUp === undefined || b.standUp === undefined || a.standUp === b.standUp)
     && (a.mergeDistance === undefined || b.mergeDistance === undefined || close(a.mergeDistance, b.mergeDistance))
@@ -55,14 +59,28 @@ export function mergeMeasurements(previous: TtsMeasurements | null, next: TtsMea
   // Retain previously measured tokens after they return to a bag, but replace all
   // historical copies of a variant when fresh bounds for that variant arrive.
   return { ...next, capturedAt: next.objects.length ? next.capturedAt : previous.capturedAt,
-    objects: [...previous.objects.filter(old => !next.objects.some(item => sameVariant(old, item))), ...next.objects] };
+    objects: [...previous.objects.filter(old => !(nextIndex.get(JSON.stringify([old.kind ?? null, normalizeModelName(old.imageUrl)])) || []).some(item => sameVariant(old, item))), ...next.objects] };
 }
 
-export function findMeasurement(ref: ModelReference, measurements: TtsMeasurements | null): TtsMeasurement | undefined {
+export function measurementIndex(measurements: TtsMeasurements) {
+  const index = new Map<string, TtsMeasurement[]>();
+  for (const item of measurements.objects) {
+    const key = JSON.stringify([item.kind ?? null, normalizeModelName(item.imageUrl)]);
+    const bucket = index.get(key);
+    if (bucket) bucket.push(item); else index.set(key, [item]);
+  }
+  return index;
+}
+
+export function findMeasurement(ref: ModelReference, measurements: TtsMeasurements | null, index?: Map<string, TtsMeasurement[]>): TtsMeasurement | undefined {
   const kind = ref.imageType === "token" ? undefined : ref.measurementKind || (ref.cardSheet ? "card" : ref.role === "mesh" ? "mesh" : undefined);
   if ((!kind && ref.imageType !== "token") || !measurements || ref.role === "collider") return;
-  const candidates = measurements.objects.filter(item => item.kind === kind && (kind !== "card" || (item.columns === ref.columns && item.rows === ref.rows))
-    && singleObject(item) && sameSettings(item, ref) && normalizeModelName(item.imageUrl) === normalizeModelName(ref.measurementUrl || ref.tokenShapeUrl || ref.url)
+  const source = index ? index.get(JSON.stringify([kind ?? null, normalizeModelName(ref.measurementUrl || ref.tokenShapeUrl || ref.url)])) || [] : measurements.objects;
+  const candidates = source.filter(item => item.kind === kind && (kind !== "card" || (item.columns === ref.columns && item.rows === ref.rows))
+    && (singleObject(item) || (ref.containerKind === "deck" && kind === "card" && !!ref.guids?.includes(item.guid)))
+    && ((!ref.hasAttachments && !item.attachments) || !!ref.guids?.includes(item.guid))
+    && (ref.containerKind !== "deck" || !!ref.guids?.includes(item.guid))
+    && sameSettings(item, ref) && normalizeModelName(item.imageUrl) === normalizeModelName(ref.measurementUrl || ref.tokenShapeUrl || ref.url)
     && [item.scale.x, item.scale.y, item.scale.z].every((n, i) => close(Math.abs(n), ref.scale[i]))
     && (ref.tokenThickness === undefined || (typeof item.thickness === "number" && close(item.thickness, ref.tokenThickness))));
   const first = candidates[0];
@@ -99,8 +117,8 @@ export function measuredPrintDimensions(measurement: TtsMeasurement, mmPerUnit: 
 
 // Runtime bounds already include the object's scale. Slicer percentages refer
 // to the original file, so derive each axis from the measured/file size ratio.
-export function measuredModelMetrics(raw: Axes, measurement: TtsMeasurement, mmPerUnit: number, multiplier: number, slicerMmPerUnit: number) {
+export function measuredModelMetrics(raw: Axes, measurement: TtsMeasurement, mmPerUnit: number, slicerMmPerUnit: number) {
   const units = [measurement.size.x, measurement.size.y, measurement.size.z] as Axes;
-  const mm = units.map(size => size * mmPerUnit * multiplier) as Axes;
+  const mm = units.map(size => size * mmPerUnit) as Axes;
   return { units, mm, percent: mm.map((size, i) => raw[i] > 0 ? size / raw[i] / slicerMmPerUnit * 100 : 0) as Axes };
 }

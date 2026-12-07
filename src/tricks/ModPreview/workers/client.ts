@@ -39,3 +39,5 @@ export function createProcessingClient(factory = () => new Worker(new URL("./pro
 }
 
 export const processing = createProcessingClient();
+// Gallery work must remain responsive while the selected asset or save is processed.
+export const thumbnailProcessing = createProcessingClient();

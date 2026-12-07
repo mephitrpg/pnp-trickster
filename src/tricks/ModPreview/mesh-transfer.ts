@@ -9,6 +9,7 @@ type Part = {
   matrix: number[];
   min: number[];
   max: number[];
+  groups: { start: number; count: number; materialIndex?: number }[];
 };
 export type PackedModel = { parts: Part[]; size: Axes };
 
@@ -27,6 +28,7 @@ export function packModel(object: THREE.Object3D, size: Axes): PackedModel {
       attributes: Object.fromEntries(Object.entries(geometry.attributes).map(([name, value]) => [name, attribute(value as THREE.BufferAttribute)])),
       index: geometry.index ? attribute(geometry.index) : undefined,
       matrix: child.matrixWorld.toArray(),
+      groups: geometry.groups.map(group => ({ ...group })),
       min: geometry.boundingBox!.min.toArray(), max: geometry.boundingBox!.max.toArray()
     });
   });
@@ -44,6 +46,7 @@ export function unpackModel({ parts, size }: PackedModel) {
     const geometry = new THREE.BufferGeometry();
     const attribute = (value: Attribute) => new THREE.BufferAttribute(value.array, value.itemSize, value.normalized);
     for (const [name, value] of Object.entries(part.attributes)) geometry.setAttribute(name, attribute(value));
+    for (const group of part.groups || []) geometry.addGroup(group.start, group.count, group.materialIndex);
     if (part.index) geometry.setIndex(attribute(part.index));
     geometry.boundingBox = new THREE.Box3(new THREE.Vector3().fromArray(part.min), new THREE.Vector3().fromArray(part.max));
     geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new THREE.Sphere());

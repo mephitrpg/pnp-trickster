@@ -1,5 +1,3 @@
-import "../../../../vendor/pako.min.js";
-import "../../../../vendor/utif/UTIF.js";
 import { operations } from "./operations";
 import { modelTransfers, type PackedModel } from "../mesh-transfer";
 
@@ -11,7 +9,7 @@ scope.addEventListener("message", async ({ data: { id, type, payload } }) => {
   try {
     if (!Object.hasOwn(operations, type)) throw new Error("Unknown Mod Preview operation");
     const result = await operations[type as keyof typeof operations](payload);
-    scope.postMessage({ id, result }, type === "model" ? modelTransfers(result as PackedModel) : []);
+    scope.postMessage({ id, result }, type === "model" || type === "tokenPreview" ? modelTransfers(result as PackedModel) : []);
   } catch (error) {
     scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
   }

@@ -32,7 +32,14 @@ const shared: Record<"en" | "it", Record<string, string>> = {
     previewPdf: "Preview PDF", pdfPreviewLabel: "PDF preview",
     pdfPreviewTitle: "Your printable sheet", pdfPreviewClose: "Close preview",
     pdfPreviewPrint: "Print", pdfPreviewDownload: "Download PDF",
-    pdfPreviewPage: "Page", pdfPreviewError: "The PDF preview could not be created. Please try again."
+    pdfPreviewPage: "Page", pdfPreviewError: "The PDF preview could not be created. Please try again.",
+    pdfPreviewOffsetTitle: "Front/back alignment",
+    pdfPreviewOffsetHint: "Shift the backs (PDF pages 2, 4, 6…) to compensate for a constant printer offset. The correction applies only when printing. Offsets are remembered in this browser.",
+    pdfPreviewOffsetX: "Horizontal offset (mm)", pdfPreviewOffsetY: "Vertical offset (mm)",
+    pdfPreviewOffsetDirections: "Looking at an even page in the preview: positive = right / down; negative = left / up. Page sizes stay the same; content moved beyond the edges is clipped.",
+    pdfPreviewOffsetPrintHint: "Measure a test front/back print, then enter the opposite shift in the back’s orientation. Keep the same duplex/flip settings and print at 100% (actual size), without fit to page. Does not correct rotation or differences between sheets.",
+    pdfPreviewOffsetApply: "Save offsets", pdfPreviewOffsetReset: "Reset offsets",
+    pdfPreviewOffsetError: "The PDF could not be prepared for printing with the selected offsets. Try again or reset the offsets."
   },
   it: {
     home: "Home", tools: "Strumenti", pages: "Pagine", tricks: "Trucchi",
@@ -40,11 +47,18 @@ const shared: Record<"en" | "it", Record<string, string>> = {
     sidebarTools: "Strumenti", sidebarLanguage: "Lingua",
     expandSidebar: "Espandi", collapseSidebar: "Comprimi", openMenu: "Apri menu", closeMenu: "Chiudi menu",
     processing: "Elaborazione in corso…", pdfBooklet: "PDF Booklet",
-    cardPrinter: "Stampa carte", boardGenerator: "Generatore di Tavoliere", gamesCompendium: "Giochi Belli Riuniti", resources: "Risorse", brandHome: "Pagina iniziale di PnPTrickster",
+    cardPrinter: "Stampa Carte", boardGenerator: "Generatore di Tavoliere", gamesCompendium: "Giochi Belli Riuniti", resources: "Risorse", brandHome: "Pagina iniziale di PnPTrickster",
     previewPdf: "Anteprima PDF", pdfPreviewLabel: "Anteprima PDF",
     pdfPreviewTitle: "Il tuo foglio stampabile", pdfPreviewClose: "Chiudi anteprima",
     pdfPreviewPrint: "Stampa", pdfPreviewDownload: "Scarica PDF",
-    pdfPreviewPage: "Pagina", pdfPreviewError: "Non è stato possibile creare l’anteprima PDF. Riprova."
+    pdfPreviewPage: "Pagina", pdfPreviewError: "Non è stato possibile creare l’anteprima PDF. Riprova.",
+    pdfPreviewOffsetTitle: "Allineamento fronte/retro",
+    pdfPreviewOffsetHint: "Sposta i retri (pagine PDF 2, 4, 6…) per compensare un disallineamento costante della stampante. La correzione vale solo per la stampa. Gli offset vengono ricordati in questo browser.",
+    pdfPreviewOffsetX: "Offset orizzontale (mm)", pdfPreviewOffsetY: "Offset verticale (mm)",
+    pdfPreviewOffsetDirections: "Guardando una pagina pari nell’anteprima: positivo = destra / basso; negativo = sinistra / alto. Il formato resta invariato; il contenuto spostato oltre i bordi viene tagliato.",
+    pdfPreviewOffsetPrintHint: "Misura una stampa di prova fronte/retro e inserisci lo spostamento opposto, nell’orientamento del retro. Mantieni le stesse impostazioni duplex/ribaltamento e stampa al 100% (dimensioni effettive), senza adattare alla pagina. Non corregge rotazioni o differenze fra fogli.",
+    pdfPreviewOffsetApply: "Salva offset", pdfPreviewOffsetReset: "Azzera offset",
+    pdfPreviewOffsetError: "Non è stato possibile preparare il PDF per la stampa con gli offset selezionati. Riprova o azzera gli offset."
   }
 };
 

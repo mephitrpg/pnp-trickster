@@ -2,18 +2,21 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { importTypeScript } = require("./load-typescript.cjs");
 
-test("folder detection uses only JSONs directly inside the selected folder's Workshop subfolder", async () => {
+test("folder detection finds JSONs inside Workshop folders at any depth", async () => {
   const { inspectFolder } = await importTypeScript("../src/tricks/ModPreview/model.ts");
   const file = (webkitRelativePath) => ({ name: webkitRelativePath.split(/[\\/]/).pop(), webkitRelativePath });
   const model = file("Entropy/Models/pawn.obj");
   const first = file("Entropy/Workshop/123.json");
   const second = file("Entropy/workshop/456.JSON");
-  const mod = inspectFolder([file("Entropy/config.json"), second, model, first]);
+  const nested = file("Entropy/Other/Workshop/nested/789.json");
+  const nestedModel = file("Entropy/Other/Models/pawn.obj");
+  const mod = inspectFolder([file("Entropy/config.json"), second, model, first, nested, nestedModel]);
   assert.equal(mod.mode, "mod");
   assert.equal(mod.name, "Entropy");
-  assert.deepEqual(mod.jsonFiles, [first, second]);
-  assert.deepEqual(mod.models, [model]);
-  for (const files of [[file("Models/pawn.STL"), file("Models/save.json")], [file("Root/Other/Workshop/123.json"), model], [file("Root/Workshop/readme.txt")]]) {
+  assert.deepEqual(new Set(mod.jsonFiles), new Set([first, second, nested]));
+  assert.deepEqual(new Set(mod.models), new Set([model, nestedModel]));
+  assert.equal(inspectFolder([file("Workshop/123.json")]).mode, "mod");
+  for (const files of [[file("Models/pawn.STL"), file("Models/save.json")], [file("Root/NotWorkshop/123.json"), model], [file("Root/Workshop/readme.txt")]]) {
     assert.equal(inspectFolder(files).mode, "folder");
     assert.deepEqual(inspectFolder(files).jsonFiles, []);
   }
@@ -54,11 +57,13 @@ test("mod references include contained objects, states and colliders, grouping r
   const refs = extractReferences({ ObjectStates: [object, object, { ContainedObjects: [{ ...object, Transform: { scaleX: .5 } }], States: { 2: { ...object, Nickname: "Other" } } }] });
   assert.equal(refs.length, 4);
   assert.equal(refs[0].count, 3);
+  assert.equal(refs[0].textureUrl, "https://host/image.png");
+  assert.equal(refs[1].textureUrl, undefined);
   assert.deepEqual(refs[0].scale, [2, 3, 4]);
   assert.equal(refs[1].role, "collider");
   assert.equal(refs[1].ttsObjectKind, "generic");
   assert.deepEqual(refs[2].scale, [.5, 1, 1]);
-  assert.deepEqual(matchColliders("https://host/collider.obj", [{ name: "collider.obj" }, { name: "collider.stl" }]), [{ name: "collider.obj" }]);
+  assert.equal(matchColliders("https://host/collider.obj", [{ name: "collider.obj" }, { name: "collider.stl" }]).name, "collider.obj");
   assert.deepEqual(extractReferences({ LuaScript: "print('asset.obj')", DiffuseURL: "bad.obj" }), []);
 });
 
@@ -72,16 +77,32 @@ test("references expose documented TTS custom model types and an object fallback
   assert.equal(extractImageReferences({ ObjectStates: [{ Name: "Card", CustomDeck: { 1: { FaceURL: "card.png" } } }] }).at(0).ttsObjectKind, "object");
 });
 
-test("model matching handles sanitized URLs, encoded names, suffixes and ambiguous files", async () => {
+test("custom object categories follow TTS object names, not Custom Model TypeIndex", async () => {
+  const { customObjectKindOf, extractReferences, extractImageReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  const cases = [
+    ["Custom_Assetbundle", "assetbundle"], ["Custom_Board", "board"], ["Card", "card"], ["Deck", "deck"], ["Custom_Dice", "dice"],
+    ["Figurine_Custom", "figurine"], ["Custom_Model", "model"], ["Custom_Tile", "tile"], ["Custom_Token", "token"], ["Chip", "other"]
+  ];
+  for (const [Name, kind] of cases) assert.equal(customObjectKindOf({ Name }), kind, Name);
+  const model = extractReferences({ ObjectStates: [{ Name: "Custom_Model", CustomMesh: { TypeIndex: 4, MeshURL: "table.obj" } }] })[0];
+  assert.equal(model.customObjectKind, "model");
+  assert.equal(model.ttsObjectKind, "board");
+  const tile = extractImageReferences({ ObjectStates: [{ Name: "Custom_Tile", CustomImage: { ImageURL: "tile.png" } }] })[0];
+  assert.equal(tile.customObjectKind, "tile");
+});
+
+test("model matching handles sanitized URLs, encoded names and selects one matching file", async () => {
   const { matchModels } = await importTypeScript("../src/tricks/ModPreview/model.ts");
   const url = "https://steamusercontent-a.akamaihd.net/ugc/10432594511424492404/FC5EB7A5ECBE17028E021B53026E2B192C704E2A/";
   const exact = { name: "httpssteamusercontentaakamaihdnetugc10432594511424492404FC5EB7A5ECBE17028E021B53026E2B192C704E2A.obj" };
   const suffix = { name: "prefix-httpssteamusercontentaakamaihdnetugc10432594511424492404FC5EB7A5ECBE17028E021B53026E2B192C704E2A-copy.stl" };
-  assert.deepEqual(matchModels(url, [suffix, exact]), [exact]);
-  assert.deepEqual(matchModels(url, [suffix]), [suffix]);
-  assert.deepEqual(matchModels("https://host/model%20pawn.obj?version=1", [{ name: "cache-modelpawn.stl" }]), [{ name: "cache-modelpawn.stl" }]);
-  assert.deepEqual(matchModels("https://host/abc.obj", [{ name: "somethingabc.obj" }]), []);
-  assert.equal(matchModels(url, [suffix, { name: "FC5EB7A5ECBE17028E021B53026E2B192C704E2A.obj" }]).length, 2);
+  assert.equal(matchModels(url, [suffix, exact]), exact);
+  assert.equal(matchModels(url, [suffix]), suffix);
+  const encoded = { name: "cache-modelpawn.stl" };
+  assert.equal(matchModels("https://host/model%20pawn.obj?version=1", [encoded]), encoded);
+  assert.equal(matchModels("https://host/abc.obj", [{ name: "somethingabc.obj" }]), undefined);
+  const tailMatch = { name: "FC5EB7A5ECBE17028E021B53026E2B192C704E2A.obj" };
+  assert.equal(matchModels(url, [suffix, tailMatch]), tailMatch);
 });
 
 test("card sheets retain separate JSON scales for measurement matching", async () => {
@@ -94,7 +115,7 @@ test("card sheets retain separate JSON scales for measurement matching", async (
   assert.notEqual(refs[0].id, refs[1].id);
 });
 
-test("shared card backs retain object scales and estimate ENTROPY print dimensions", async () => {
+test("shared card backs retain object scales and estimate ENTROPY TTS dimensions", async () => {
   const { extractImageReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
   const { offlineCardReference } = await importTypeScript("../src/tricks/ModPreview/card-image-scale.ts");
   const url = "https://steamusercontent-a.akamaihd.net/ugc/10781265112550411375/5C2D801A9D30962EAE4BC63B960B92C962FEBF06/";
@@ -102,12 +123,12 @@ test("shared card backs retain object scales and estimate ENTROPY print dimensio
   const refs = extractImageReferences({ ObjectStates: [card(1.47006345), card(1.43204689), card(1.43204689), { CustomMesh: { DiffuseURL: url } }] });
   assert.equal(refs.length, 3, "different card scales and ordinary textures stay separate");
   const pixels = { width: 484, height: 744 };
-  for (const [index, expected] of [[40.979, 62.992], [39.919, 61.363]].entries()) {
+  for (const [index, expected] of [[2.92879867553711, 4.50203037261963], [2.85305881500244, 4.38560581207275]].entries()) {
     const ref = refs[index];
     assert.deepEqual([ref.columns, ref.rows], [1, 1], "a shared back is not an atlas");
     const reference = offlineCardReference(pixels, ref.columns, ref.rows, ref.scale, 25.4);
-    assert.ok(Math.abs(reference.width - expected[0]) < .01);
-    assert.ok(Math.abs(reference.height - expected[1]) < .01);
+    assert.ok(Math.abs(reference.width / 25.4 - expected[0]) < .00001);
+    assert.ok(Math.abs(reference.height / 25.4 - expected[1]) < .00001);
   }
   assert.equal(refs[1].count, 2);
   assert.deepEqual(refs[2].scale, [1, 1, 1]);
@@ -126,13 +147,13 @@ test("identical images on distinct TTS objects remain separate entries", async (
   assert.ok(refs.every(ref => ref.count === 1));
 });
 
-test("print conversion handles anisotropic scales, target sizes and slicer import units", async () => {
+test("print conversion uses TTS dimensions and slicer import units", async () => {
   const { printMetrics } = await importTypeScript("../src/tricks/ModPreview/model.ts");
-  const metrics = printMetrics([10, 20, 30], [1, 2, .5], 25.4, .5, 1);
+  const metrics = printMetrics([10, 20, 30], [1, 2, .5], 25.4, 1);
   assert.deepEqual(metrics.units, [10, 40, 15]);
-  assert.deepEqual(metrics.mm, [127, 508, 190.5]);
-  assert.deepEqual(metrics.percent, [1270, 2540, 635]);
-  assert.deepEqual(printMetrics([1, 2, 3], [1, 1, 1], 25.4, 1, 25.4).percent, [100, 100, 100]);
+  assert.deepEqual(metrics.mm, [254, 1016, 381]);
+  assert.deepEqual(metrics.percent, [2540, 5080, 1270]);
+  assert.deepEqual(printMetrics([1, 2, 3], [1, 1, 1], 25.4, 25.4).percent, [100, 100, 100]);
 });
 
 test("Mod Preview has a localized route and matching English and Italian messages", async () => {
@@ -142,6 +163,8 @@ test("Mod Preview has a localized route and matching English and Italian message
   const en = (await importTypeScript("../src/tricks/ModPreview/lang/en.ts")).default;
   const it = (await importTypeScript("../src/tricks/ModPreview/lang/it.ts")).default;
   assert.deepEqual(Object.keys(en).sort(), Object.keys(it).sort());
+  assert.equal(en.mpCardPrintFormula, "X inches = (pixel width ÷ columns) ÷ dpi; Y inches = (pixel height ÷ rows) ÷ dpi;");
+  assert.equal(it.mpCardPrintFormula, "pollici X = (pixel larghezza ÷ colonne) ÷ dpi; pollici Y = (pixel altezza ÷ righe) ÷ dpi;");
 });
 
 test("image references include textures and deck grids without treating scripts or models as images", async () => {
@@ -150,11 +173,30 @@ test("image references include textures and deck grids without treating scripts 
   assert.equal(refs.length, 3);
   assert.deepEqual([refs[0].columns, refs[0].rows], [5, 7]);
   assert.deepEqual([refs[1].columns, refs[1].rows], [1, 1]);
+  assert.equal(refs[2].measurementKind, "mesh");
+  assert.equal(refs[2].measurementUrl, "https://host/mesh");
   assert.ok(refs.every(ref => ref.role === "image"));
-  assert.deepEqual(matchImages("https://host/cards", [{ name: "httpshostcards.jpg" }, { name: "httpshostcards.obj" }]), [{ name: "httpshostcards.jpg" }]);
-  assert.deepEqual(matchImages("https://host/texture.png?v=1", [{ name: "httpshosttexturepng.png" }]), [{ name: "httpshosttexturepng.png" }]);
+  const image = { name: "httpshostcards.jpg" };
+  const texture = { name: "httpshosttexturepng.png" };
+  assert.equal(matchImages("https://host/cards", [image, { name: "httpshostcards.obj" }]), image);
+  assert.equal(matchImages("https://host/texture.png?v=1", [texture]), texture);
   const images = [{ name: "a.PNG" }, { name: "b.tiff" }, { name: "c.avif" }];
   assert.deepEqual(inspectFolder([...images, { name: "mesh.obj" }, { name: "text.txt" }]).images, images);
+});
+
+test("one image used in multiple roles retains each role on the same TTS object", async () => {
+  const { extractImageReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  const url = "https://host/shared.png";
+  const objects = [
+    { Name: "CardCustom", GUID: "card01", CustomDeck: { 1: { FaceURL: url, BackURL: url, NumWidth: 1, NumHeight: 1 } } },
+    { Name: "Custom_Model", GUID: "model1", CustomMesh: { MeshURL: "https://host/mesh.obj", DiffuseURL: url, NormalURL: url } },
+    { Name: "Custom_Token", GUID: "token1", CustomImage: { ImageURL: url, ImageSecondaryURL: url, CustomToken: { Thickness: .2 } } },
+  ];
+  const refs = extractImageReferences({ ObjectStates: objects });
+  assert.equal(refs.length, 6);
+  assert.equal(new Set(refs.map(ref => ref.id)).size, 6);
+  assert.deepEqual(refs.map(ref => ref.sourceKey), ["FaceURL", "BackURL", "DiffuseURL", "NormalURL", "ImageURL", "ImageSecondaryURL"]);
+  assert.ok(refs.every(ref => ref.count === 1));
 });
 
 test("custom token images have a distinct type and do not merge with ordinary images using the same URL", async () => {
@@ -208,6 +250,17 @@ test("custom token child objects inherit parent scale, but bag contents do not",
   assert.ok(Math.abs(bounds.units[0] / bounds.units[1] - 296 / 201) < .001);
 });
 
+test("rotated token attachments inherit parent scale along their local axes", async () => {
+  const { extractImageReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  const [token] = extractImageReferences({ Name: "Custom_Token", Transform: { scaleX: .25, scaleY: 1, scaleZ: .25 }, ChildObjects: [{
+    Name: "Custom_Token", GUID: "fbcd5f", Transform: { rotX: 90, rotZ: 270, scaleX: 1.12, scaleY: .7, scaleZ: .28 },
+    CustomImage: { ImageURL: "https://host/token", CustomToken: { Thickness: .1 } },
+  }] });
+  assert.ok(Math.abs(token.scale[0] - .28) < 1e-10);
+  assert.ok(Math.abs(token.scale[1] - .175) < 1e-10);
+  assert.ok(Math.abs(token.scale[2] - .28) < 1e-10);
+});
+
 test("token thickness retains distinct scales and values and does not invent missing measurements", async () => {
   const { extractImageReferences, tokenThicknessMm } = await importTypeScript("../src/tricks/ModPreview/model.ts");
   const token = (thickness, scaleY) => ({ Name: "Custom_Token", Transform: { scaleY }, CustomImage: { ImageURL: "https://host/token", CustomToken: { Thickness: thickness } } });
@@ -231,6 +284,11 @@ test("token dimension tables never infer mesh bounds from DPI or apply scale twi
   const measured = tokenDimensions(.2, scale, 25.4, [1, 2]);
   assert.deepEqual(measured, { units: [1, 2, .2], mm: [25.4, 50.8, 5.08] });
   assert.deepEqual(tokenDimensions(undefined, scale, 10, [1, null]), { units: [1, null, null], mm: [10, null, null] });
+  const standing = tokenDimensions(.2, [1, 2, 3], 25.4, [null, null], true);
+  assert.equal(standing.units[0], null);
+  assert.ok(Math.abs(standing.units[1] - .6) < 1e-12);
+  assert.equal(standing.units[2], null);
+  assert.ok(Math.abs(standing.mm[1] - 15.24) < 1e-12);
 });
 
 test("image print sizes consistently use 300 pixels per inch and respect card grids", async () => {
@@ -238,6 +296,7 @@ test("image print sizes consistently use 300 pixels per inch and respect card gr
   assert.equal(MOD_PREVIEW_PRINT_DPI, 300);
   assert.deepEqual(imagePrintSize(3000, 6000), { width: 254, height: 508 });
   assert.deepEqual(imagePrintSize(3000, 6000, 5, 2), { width: 50.8, height: 254 });
+  assert.deepEqual(imagePrintSize(3000, 6000, 5, 2, 96), { width: 158.75, height: 793.75 });
 });
 
 test("format dimensions use whole millimeters and stable thirty-second-inch fractions", async () => {
@@ -269,4 +328,16 @@ test("geometry loaders measure OBJ and both STL formats and reject empty meshes"
     disposeModel(object);
   }
   await assert.rejects(() => loadModel(new File(["not a model"], "empty.obj")));
+});
+
+test("attached image references retain their parent and distinguish repeated child GUIDs", async () => {
+  const { extractImageReferences } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  const child = { GUID: "child1", Name: "Custom_Token", CustomImage: { ImageURL: "https://host/child", CustomToken: { Thickness: .1 } } };
+  const parent = guid => ({ GUID: guid, Name: "Custom_Token", Nickname: guid, CustomImage: { ImageURL: `https://host/${guid}`, CustomToken: { Thickness: .1 } }, ChildObjects: [child] });
+  const refs = extractImageReferences({ ObjectStates: [parent("first"), parent("second"), { Name: "Bag", ContainedObjects: [child] }] });
+  const children = refs.filter(ref => ref.guids?.includes("child1"));
+  assert.equal(children.length, 3);
+  assert.deepEqual(children.map(ref => ref.attachedTo?.guid), ["first", "second", undefined]);
+  assert.equal(new Set(children.map(ref => ref.id)).size, 3);
+  assert.deepEqual(refs.find(ref => ref.guids?.includes("first")).attachedObjects.map(item => item.guid), ["child1"]);
 });

@@ -1,6 +1,31 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
+test("a geometry refresh waits for an older browser-cache reset and shares one fresh capture", async () => {
+  const { ttsMeasurementBridge } = await import("../scripts/tts-bridge.mjs");
+  const calls = [];
+  let middleware;
+  ttsMeasurementBridge(options => new Promise(resolve => calls.push({options, resolve})))
+    .configureServer({middlewares: {use: fn => {middleware = fn;}}});
+  const request = query => new Promise(resolve => middleware(
+    {url: `/api/tts-measurements${query}`, method: 'POST', socket: {remoteAddress: '127.0.0.1'}, headers: {host: 'localhost'}},
+    {setHeader() {}, end(body) {resolve(JSON.parse(body));}}, () => assert.fail('unexpected fallback')));
+  const old = request('?reset=1');
+  const fresh = request('?refreshBounds=token');
+  const alsoFresh = request('?refreshBounds=token');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].options, {reset: true});
+  calls[0].resolve({objects: ['stale-bounds']});
+  await old;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].options, {reset: true, refreshBounds: ['token']});
+  const normal = request('');
+  calls[1].resolve({objects: ['refreshed-bounds']});
+  for (const response of await Promise.all([fresh, alsoFresh, normal])) assert.deepEqual(response.objects, ['refreshed-bounds']);
+  assert.equal(calls.length, 2);
+});
+
 test("recalculate waits for old captures and shares the fresh reset with concurrent requests", async () => {
   const { ttsMeasurementBridge } = await import("../scripts/tts-bridge.mjs");
   const calls = [];

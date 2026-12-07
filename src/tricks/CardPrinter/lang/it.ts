@@ -1,5 +1,5 @@
 export default {
-  toolTitle: "Stampa carte",
+  toolTitle: "Stampa Carte",
   howItWorks: "Come funziona",
   howItWorksText: "Aggiungi le immagini dei fronti, configura le griglie e i retro, quindi seleziona le carte da includere nel PDF stampabile.",
   spritesEyebrow: "Materiali per il tavolo",
