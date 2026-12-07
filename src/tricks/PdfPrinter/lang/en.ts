@@ -1,6 +1,6 @@
 export default {
   bookletEyebrow: "Print prep",
-  bookletLede: "Preview and print any PDF with duplex alignment correction, or prepare its pages as a booklet.",
+  bookletLede: "Preview and print any PDF with <strong>duplex alignment correction</strong>, or prepare its pages as a booklet.",
   dropPdf: "Drop your PDF here",
   orChoose: "or choose a file from your computer",
   choosePdf: "Choose PDF",

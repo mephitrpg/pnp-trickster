@@ -1,6 +1,6 @@
 export default {
   bookletEyebrow: "Preparazione stampa",
-  bookletLede: "Visualizza e stampa qualsiasi PDF con la correzione fronte-retro, oppure prepara le pagine come libretto.",
+  bookletLede: "Visualizza e stampa qualsiasi PDF con la <strong>correzione dell'allineamento fronte-retro</strong>, oppure prepara le pagine come libretto.",
   dropPdf: "Trascina qui il tuo PDF",
   orChoose: "o scegli un file dal computer",
   choosePdf: "Scegli PDF",
