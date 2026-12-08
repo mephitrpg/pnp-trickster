@@ -166,6 +166,7 @@
 .mp-image-measures { table-layout: fixed; }
 .mp-image-measures th, .mp-image-measures td { padding-inline: 10px; }
 .mp-image-measures thead th:first-child { text-align: left; }
+.mp-image-measures th[rowspan] { vertical-align: top; white-space: normal; overflow-wrap: break-word; }
 .mp-image-measures .mp-image-unit { text-align: left; }
 .mp-image-measures :is(th, td):not(:first-child) { text-align: center; }
 .mp-image-measures .mp-measure-separator { width: 32px; box-sizing: border-box; padding-inline: 10px; text-align: center; color: #a8b0c7; }

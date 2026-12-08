@@ -39,3 +39,10 @@ test("English and Italian dictionaries contain the same messages", async () => {
     }
   }
 });
+
+test("mod titles use a non-empty SaveName", async () => {
+  const { modTitle } = await importTypeScript("../src/tricks/ModPreview/model.ts");
+  assert.equal(modTitle({ SaveName: "  My Mod  " }), "My Mod");
+  assert.equal(modTitle({ SaveName: "  " }), undefined);
+  assert.equal(modTitle([]), undefined);
+});
