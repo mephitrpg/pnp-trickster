@@ -1,4 +1,5 @@
 import { PDFDocument, degrees, rgb } from "../../../../vendor/pdf-lib.esm.min.js";
+import type { PdfGenerationProgress } from "../../../components/PdfPreview/types.ts";
 
 const bitmapFor = (source) => createImageBitmap(source);
 const tileBounds = (bitmap, columns, rows, index, detectedRects) => {
@@ -78,7 +79,7 @@ const handlers = {
     bitmap.close();
     return result;
   },
-  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height }: { sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number } = {}) {
+  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height }: { sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number } = {}, onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void) {
     // The UI normally sends only complete entries, but workers must also tolerate
     // stale persisted state from earlier versions of the tool.
     sprites = Array.isArray(sprites) ? sprites.filter((sprite) => sprite?.id && sprite.source) : [];
@@ -101,13 +102,29 @@ const handlers = {
       throw new Error("GUTTER_FOLD_DOES_NOT_FIT");
     }
     const images = new Map();
-    await Promise.all(sprites.map(async (sprite) => { images.set(sprite.id, await bitmapFor(sprite.source)); await Promise.all((sprite.detectedTiles || []).map(async (tile, index) => images.set(`${sprite.id}:${index}`, await bitmapFor(tile)))); }));
-    await Promise.all(backs.filter((back) => back.kind === "file").map(async (back) => images.set(back.id, await bitmapFor(back.source))));
     const spriteById = new Map(sprites.map((sprite) => [sprite.id, sprite]));
     // A sprite card used as a back is source material, never a printable card.
     selected = selected.filter((item) => spriteById.get(item.spriteId)?.backIndex !== item.index);
+    const totalFaces = selected.length * (mode === "both" || mode === "gutter-fold" ? 2 : 1);
+    const columns = Math.max(1, Math.floor((pageSize[0] - margin * 2) / cardWidth)), rows = Math.max(1, Math.floor((pageSize[1] - margin * 2) / cardHeight)), cardsPerPage = columns * rows;
+    const totalPages = mode === "gutter-fold" ? Math.ceil(selected.length / foldLayout.capacity) : Math.ceil(selected.length / cardsPerPage) * (mode === "both" ? 2 : 1);
+    if (totalPages) onProgress?.({ phase: "current", page: 1, total: totalPages });
+    await Promise.all(sprites.map(async (sprite) => { images.set(sprite.id, await bitmapFor(sprite.source)); await Promise.all((sprite.detectedTiles || []).map(async (tile, index) => images.set(`${sprite.id}:${index}`, await bitmapFor(tile)))); }));
+    await Promise.all(backs.filter((back) => back.kind === "file").map(async (back) => images.set(back.id, await bitmapFor(back.source))));
+    let completedFaces = 0;
     const backById = new Map(backs.map((back) => [back.id, back]));
     const pdf = await PDFDocument.create();
+    const embeddedImages = new WeakMap<object, Map<string, any>>();
+    const publishPage = async () => {
+      if (!onPage) return;
+      const currentPage = pdf.getPageCount();
+      onProgress?.({ phase: "page", page: currentPage, total: totalPages, completed: currentPage - 1 });
+      const preview = await PDFDocument.create();
+      const [page] = await preview.copyPages(pdf, [pdf.getPageCount() - 1]);
+      preview.addPage(page);
+      onPage(await preview.save());
+      onProgress?.({ phase: "page", page: currentPage, total: totalPages, completed: currentPage });
+    };
     const imageFor = (item, face) => {
       if (face === "front") { const sprite = spriteById.get(item.spriteId); if (!sprite) return null; return sprite.detectedTiles?.[item.index] ? { bitmap: images.get(`${item.spriteId}:${item.index}`), columns: 1, rows: 1, index: 0 } : { bitmap: images.get(item.spriteId), columns: item.columns, rows: item.rows, index: item.index, detectedRects: sprite.detectedRects }; }
       const back = backById.get(item.backId);
@@ -120,8 +137,17 @@ const handlers = {
     const drawCard = async (page, item, face, x, y, rotated = false) => {
       const image = imageFor(item, face);
       if (image) {
-        const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
-        const png = await pdf.embedPng(await pngBytes(fitTile(tile, face === "front" ? item.frontScale : item.backScale, cardWidth / cardHeight)));
+        const bounds = tileBounds(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
+        const scale = face === "front" ? item.frontScale : item.backScale;
+        const key = JSON.stringify([bounds.x, bounds.y, bounds.width, bounds.height, scale]);
+        let cached = embeddedImages.get(image.bitmap);
+        if (!cached) { cached = new Map(); embeddedImages.set(image.bitmap, cached); }
+        let png = cached.get(key);
+        if (!png) {
+          const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
+          png = await pdf.embedPng(await pngBytes(fitTile(tile, scale, cardWidth / cardHeight)));
+          cached.set(key, png);
+        }
         // When rotated, the tops face the gutter. After folding, both tops coincide.
         page.drawImage(png, {
           x: x + (rotated && face === "back" ? cardHeight : 0),
@@ -132,12 +158,13 @@ const handlers = {
       } else {
         page.drawRectangle({ x, y, width: rotated ? cardHeight : cardWidth, height: rotated ? cardWidth : cardHeight, color: rgb(1, 1, 1) });
       }
+      onProgress?.(Math.floor(++completedFaces / totalFaces * 100));
     };
-    const columns = Math.max(1, Math.floor((pageSize[0] - margin * 2) / cardWidth)), rows = Math.max(1, Math.floor((pageSize[1] - margin * 2) / cardHeight)), cardsPerPage = columns * rows;
     const addSide = async (face, first = 0, count = selected.length - first) => {
       const end = Math.min(selected.length, first + count);
       for (let start = first; start < end;) {
         const page = pdf.addPage(pageSize), countOnPage = Math.min(cardsPerPage, end - start);
+        onProgress?.({ phase: "current", page: pdf.getPageCount(), total: totalPages });
         const originX = (pageSize[0] - columns * cardWidth) / 2, originY = (pageSize[1] + rows * cardHeight) / 2;
         const placements = Array.from({ length: countOnPage }, (_, slot) => ({
           column: face === "back" ? columns - 1 - (slot % columns) : slot % columns,
@@ -149,6 +176,7 @@ const handlers = {
           await drawCard(page, item, face, x, y);
         }
         drawCutGuides(page, placements, originX, originY, cardWidth, cardHeight);
+        await publishPage();
         start += countOnPage;
       }
     };
@@ -159,6 +187,7 @@ const handlers = {
       const top = (pageSize[1] + rows * tileHeight) / 2;
       for (let first = 0; first < selected.length; first += capacity) {
         const page = pdf.addPage(pageSize), count = Math.min(capacity, selected.length - first);
+        onProgress?.({ phase: "current", page: pdf.getPageCount(), total: totalPages });
         const fronts = [], reverses = [];
         for (let slot = 0; slot < count; slot++) {
           const column = slot % columns, row = Math.floor(slot / columns), backColumn = columns - 1 - column;
@@ -174,6 +203,7 @@ const handlers = {
           start: { x: foldX, y: margin }, end: { x: foldX, y: pageSize[1] - margin },
           color: rgb(.5, .5, .5), thickness: .5, dashArray: [3, 3]
         });
+        await publishPage();
       }
     } else if (mode === "both") {
       for (let first = 0; first < selected.length; first += cardsPerPage) {
@@ -183,13 +213,14 @@ const handlers = {
     } else if (mode === "back") await addSide("back");
     else await addSide("front");
     images.forEach((bitmap) => bitmap.close());
+    onProgress?.("save");
     return await pdf.save();
   }
 };
 
-self.addEventListener("message", async ({ data: { id, type, payload } }) => {
+self.addEventListener("message", async ({ data: { id, type, payload, streamPages } }) => {
   try {
-    const result = await handlers[type](payload);
+    const result = await handlers[type](payload, (progress: PdfGenerationProgress) => self.postMessage({ id, progress }), streamPages ? (page: Uint8Array) => self.postMessage({ id, page }, { transfer: [page.buffer] }) : undefined);
     self.postMessage({ id, result }, { transfer: result instanceof Uint8Array ? [result.buffer] : [] });
   }
   catch (error) {

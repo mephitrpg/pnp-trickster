@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { withWorkspaceLoading } from "../../../components/LoadingOverlay/LoadingOverlay.tsx";
+import type { PdfGenerationProgress } from "../../../components/PdfPreview/types.ts";
 import type { Translator } from "../../../localization.ts";
 import { clearState, groupCardsByFront, imageDpi, initialState, initializeCards, loadImage, numberItems, orderedCards, prepareImageFile, readState, releaseImage, restoreState, saveState, validImageFiles, type Back, type CardScale, type PrinterState, type Region, type Sprite } from "./model.ts";
 import { createPreviewCache } from "./preview-cache.ts";
@@ -323,14 +324,15 @@ export function useCardPrinter(t: Translator) {
     if (!selected.length) return;
     setBusy(true);
     try {
-      const bytes = await withWorkspaceLoading(async () => (await spriteWorker).createPdf({
+      const createPdf = async (onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void, signal?: AbortSignal) => (await spriteWorker).createPdf({
         sprites: current.sprites.filter((sprite) => sprite?.id && sprite.source).map(({ id, source, columns, rows, backIndex, detectedRects, detectedTiles }) => ({ id, source, columns, rows, backIndex, detectedRects, detectedTiles: detectedTiles?.filter((tile) => tile?.source).map((tile) => tile.source) })),
         backs: current.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, kind, spriteId, index, source }) => ({ id, kind, spriteId, index, source })),
         selected: selected.map(({ sprite, index }) => ({ spriteId: sprite.id, columns: sprite.columns, rows: sprite.rows, index, backId: sprite.cards[index].backId, frontScale: sprite.cards[index].frontScale, backScale: sprite.cards[index].backScale })),
         mode: current.mode, pageFormat: current.pageFormat, orientation: current.orientation, width: current.width, height: current.height
-      })) as Uint8Array;
-      if (typeof window.showPdfPreview === "function") await window.showPdfPreview(bytes, t("cardsPdfFilename"));
+      }, onProgress, onPage, signal) as Promise<Uint8Array>;
+      if (typeof window.showPdfPreview === "function") await window.showPdfPreview(createPdf, t("cardsPdfFilename"));
       else {
+        const bytes = await withWorkspaceLoading(() => createPdf());
         const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));
         Object.assign(document.createElement("a"), { href: url, download: t("cardsPdfFilename") }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);

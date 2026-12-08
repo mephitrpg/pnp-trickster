@@ -115,8 +115,18 @@ test("alternates each back page with its matching front page", async () => {
   const worker = makeWorker();
   const selected = Array.from({ length: 7 }, (_, index) => ({ spriteId: "sheet", columns: 2, rows: 1, index: 0, backId: "back" }));
   const payload = { ...payloadFor("back", [{ id: "back", kind: "file", source: { name: "back-file", width: 3, height: 5 } }]), selected, width: 100, height: 100 };
-  assert.deepEqual(await exportedImageCounts(worker, payload), [2, 2, 2, 2, 2, 2, 1, 1]);
-  assert.deepEqual(worker.drawCalls.map(({ source }) => source), ["sheet", "sheet", "back-file", "back-file", "sheet", "sheet", "back-file", "back-file", "sheet", "sheet", "back-file", "back-file", "sheet", "back-file"]);
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, undefined, response.error);
+  const pages = (await PDFDocument.load(response.result)).getPages();
+  const imageRefs = pages.map(page => {
+    const images = page.node.Resources().lookupMaybe(PDFName.of("XObject"), PDFDict);
+    return images.keys().map(key => images.get(key).toString());
+  });
+  assert.deepEqual(imageRefs.map(refs => refs.length), [2, 2, 2, 2, 2, 2, 1, 1]);
+  const front = imageRefs[0][0], back = imageRefs[1][0];
+  assert.notEqual(front, back);
+  imageRefs.forEach((refs, index) => assert.ok(refs.every(ref => ref === (index % 2 ? back : front))));
+  assert.deepEqual(worker.drawCalls.map(({ source }) => source), ["sheet", "back-file"]);
 });
 
 test("uses landscape A4 pages when requested", async () => {

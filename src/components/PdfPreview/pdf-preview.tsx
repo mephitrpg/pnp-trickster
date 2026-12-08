@@ -41,7 +41,7 @@ import type { DuplexOffset } from "./duplex-offset.ts";
     const savedOffset = readOffset();
     let busy = false;
     // Keep an untouched source: repeated adjustments must never accumulate.
-    const originalBytes = new Uint8Array(pdfBytes).slice();
+    let originalBytes: Uint8Array;
     const events = new AbortController();
     const printFrames = new Map<HTMLIFrameElement, string>();
     let resolveClosed: () => void;
@@ -57,7 +57,7 @@ import type { DuplexOffset } from "./duplex-offset.ts";
         <Button variant="unstyled" className="pdf-preview-close" aria-label={text.close}>×</Button>
       </header>
       <details className="pdf-preview-offset" open={savedOffset.x !== 0 || savedOffset.y !== 0}>
-        <summary>{text.offsetTitle}</summary>
+        <summary><span>{text.offsetTitle}</span><span className="pdf-preview-progress" data-progress="" role="status" aria-live="polite"><span data-percent="">0%</span><span data-progress-page="">{tr("pdfPreviewPageCount", { page: "–", total: "–" })}</span></span></summary>
         <p>{text.offsetHint}</p>
         <form data-offset-form="">
           <label>{text.offsetX}<input name="offsetX" type="number" step="0.1" defaultValue={savedOffset.x} required /></label>
@@ -96,15 +96,14 @@ import type { DuplexOffset } from "./duplex-offset.ts";
       busy = value;
       modal.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button:not(.pdf-preview-close), input").forEach(control => { control.disabled = value; });
     };
-    const renderPreview = async () => {
+    const renderPreview = async (bytes: Uint8Array, pageNumberOffset = 0, singlePage = false, totalPages?: number) => {
       if (closed) return;
       const pdfjs = await loadPdfJs();
       if (closed) return;
       // PDF.js transfers its input buffer to the worker; retain the export bytes.
-      loadingTask = pdfjs.getDocument({ data: originalBytes.slice().buffer });
+      loadingTask = pdfjs.getDocument({ data: bytes.slice().buffer });
       const documentProxy = await loadingTask.promise;
       if (closed) return;
-      const fragment = document.createDocumentFragment();
       for (let number = 1; number <= documentProxy.numPages; number++) {
         const page = await documentProxy.getPage(number);
         if (closed) return;
@@ -121,12 +120,12 @@ import type { DuplexOffset } from "./duplex-offset.ts";
         }
         if (closed) return;
         const figure = document.createElement("figure");
-        figure.innerHTML = renderToStaticMarkup(<figcaption>{options.pageLabels?.[number - 1] || `${text.page} ${number}`}</figcaption>);
+        const displayNumber = number + pageNumberOffset;
+        figure.innerHTML = renderToStaticMarkup(<figcaption>{options.pageLabels?.[displayNumber - 1] || tr("pdfPreviewPageCount", { page: displayNumber, total: totalPages ?? documentProxy.numPages })}</figcaption>);
         figure.prepend(canvas);
-        fragment.append(figure);
+        pages.append(figure);
       }
-      pages.replaceChildren(fragment);
-      activeUrl = URL.createObjectURL(new Blob([originalBytes.slice().buffer], { type: "application/pdf" }));
+      if (singlePage) { await loadingTask.destroy(); loadingTask = undefined; }
     };
     const commitOffset = (): DuplexOffset | undefined => {
       if (busy || closed) return;
@@ -185,17 +184,52 @@ import type { DuplexOffset } from "./duplex-offset.ts";
       }
     }, { signal: events.signal });
     setBusy(true);
+    modal.querySelector<HTMLElement>(".pdf-preview-close")?.focus();
     try {
-      // Closing releases the overlay even if a PDF.js operation has not settled yet.
-      await withLoading(() => Promise.race([renderPreview(), previewClosed]));
-      if (!closed) modal.querySelector<HTMLElement>(".pdf-preview-close")?.focus();
+      const progress = modal.querySelector<HTMLElement>("[data-progress]");
+      const percentLabel = progress.querySelector<HTMLElement>("[data-percent]");
+      const progressPage = progress.querySelector<HTMLElement>("[data-progress-page]");
+      let renderedPages = 0;
+      let pageRendering: Promise<void> = Promise.resolve();
+      let pageError: unknown;
+      let percent = 0;
+      let totalPages = 0;
+      const source = typeof pdfBytes === "function" ? pdfBytes(
+        value => {
+          if (closed) return;
+          if (typeof value === "number") percent = Math.max(percent, value);
+          if (typeof value === "object") {
+            totalPages = value.total;
+            progressPage.textContent = tr("pdfPreviewPageCount", { page: value.page, total: value.total });
+            if (value.phase === "current") return;
+            percent = Math.max(percent, Math.floor(value.completed / value.total * 100));
+          }
+          percentLabel.textContent = `${percent}%`;
+        },
+        bytes => {
+          if (closed) return;
+          const pageIndex = renderedPages++;
+          const pageCount = totalPages;
+          pageRendering = pageRendering.then(() => pageError || closed ? undefined : renderPreview(bytes, pageIndex, true, pageCount)).catch(error => { pageError = error; });
+        },
+        events.signal
+      ) : Promise.resolve(pdfBytes);
+      const bytes = await Promise.race([source, previewClosed]);
+      if (closed || !bytes) return;
+      originalBytes = new Uint8Array(bytes).slice();
+      activeUrl = URL.createObjectURL(new Blob([originalBytes.slice().buffer], { type: "application/pdf" }));
+      setBusy(false);
+      percentLabel.textContent = "";
+      progressPage.textContent = "";
+      await pageRendering;
+      if (pageError) throw pageError;
+      if (!closed && !renderedPages) await renderPreview(originalBytes);
     } catch (error) {
       if (closed) return;
       console.error("Unable to preview PDF", error);
       closePreview(modal);
+      if (typeof pdfBytes === "function") throw error;
       window.alert(text.error);
-    } finally {
-      setBusy(false);
     }
   };
 
