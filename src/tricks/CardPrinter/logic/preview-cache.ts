@@ -1,35 +1,44 @@
 import type { Back, PrinterState, Sprite } from "./model.ts";
+import type { ThumbnailRequest } from "../workers/image-operations.ts";
 
-const MAX_SIDE = 320;
-function imageUrl(image: CanvasImageSource & { width: number; height: number }, x = 0, y = 0, width = image.width, height = image.height) {
-  const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
-  canvas.getContext("2d")!.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/png");
-}
+type Entry = { urls: string[] };
+const renderThumbnails = async (payload: ThumbnailRequest) =>
+  (await import("../workers/image-worker-client.ts")).createThumbnails(payload);
 
-export function createPreviewCache() {
-  const sprites = new Map<string, Map<number, string>>();
-  const backs = new Map<string, string>();
+export function createPreviewCache(render = renderThumbnails) {
+  const sprites = new Map<string, Entry>();
+  const backs = new Map<string, Entry>();
+  const remove = (entries: Map<string, Entry>, id: string) => {
+    entries.get(id)?.urls.forEach(url => URL.revokeObjectURL(url));
+    entries.delete(id);
+  };
+  const prepare = async (entries: Map<string, Entry>, id: string, payload: ThumbnailRequest) => {
+    remove(entries, id);
+    const entry: Entry = { urls: [] };
+    entries.set(id, entry);
+    try {
+      const blobs = await render(payload);
+      // Grid changes/removals can overtake a worker response. Ignore stale batches.
+      if (entries.get(id) !== entry) return;
+      entry.urls = blobs.map(blob => URL.createObjectURL(blob));
+    } catch (error) {
+      if (entries.get(id) !== entry) return;
+      remove(entries, id);
+      throw error;
+    }
+  };
   return {
+    prepareSprite(sprite: Sprite) {
+      return prepare(sprites, sprite.id, {
+        source: sprite.source, columns: sprite.columns, rows: sprite.rows,
+        rects: sprite.detectedRects, tiles: sprite.detectedTiles?.map(tile => tile.source)
+      });
+    },
+    prepareBack(back: Back) {
+      return back.kind === "file" && back.source ? prepare(backs, back.id, { source: back.source }) : Promise.resolve();
+    },
     tile(sprite: Sprite, index: number) {
-      let tiles = sprites.get(sprite.id);
-      if (!tiles) { tiles = new Map(); sprites.set(sprite.id, tiles); }
-      const cached = tiles.get(index);
-      if (cached) return cached;
-      const detected = sprite.detectedTiles?.[index];
-      let url: string;
-      if (detected?.image) url = imageUrl(detected.image);
-      else {
-        const width = Math.floor(sprite.image.width / sprite.columns);
-        const height = Math.floor(sprite.image.height / sprite.rows);
-        const rect = sprite.detectedRects?.[index] || { x: (index % sprite.columns) * width, y: Math.floor(index / sprite.columns) * height, width, height };
-        url = imageUrl(sprite.image, rect.x, rect.y, rect.width, rect.height);
-      }
-      tiles.set(index, url);
-      return url;
+      return sprites.get(sprite.id)?.urls[index] || "";
     },
     back(state: PrinterState, back?: Back) {
       if (!back) return "";
@@ -37,13 +46,10 @@ export function createPreviewCache() {
         const sprite = state.sprites.find((item) => item.id === back.spriteId);
         return sprite ? this.tile(sprite, back.kind === "sprite-grid-card" ? sprite.backIndex! : back.index!) : "";
       }
-      if (!back.image) return "";
-      let url = backs.get(back.id);
-      if (!url) { url = imageUrl(back.image); backs.set(back.id, url); }
-      return url;
+      return backs.get(back.id)?.urls[0] || "";
     },
-    clearSprite(id: string) { sprites.delete(id); },
-    clearBack(id: string) { backs.delete(id); },
-    clear() { sprites.clear(); backs.clear(); }
+    clearSprite(id: string) { remove(sprites, id); },
+    clearBack(id: string) { remove(backs, id); },
+    clear() { sprites.forEach((_, id) => remove(sprites, id)); backs.forEach((_, id) => remove(backs, id)); }
   };
 }

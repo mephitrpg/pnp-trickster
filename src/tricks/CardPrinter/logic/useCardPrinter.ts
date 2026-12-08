@@ -17,7 +17,7 @@ export function useCardPrinter(t: Translator) {
   const dirty = useRef(false);
   const saveVersion = useRef(0);
   const writeQueue = useRef<Promise<void>>(Promise.resolve());
-  const preview = useRef(createPreviewCache()).current;
+  const [preview] = useState(createPreviewCache);
   const [busy, setBusy] = useState(false);
   const [editingSpriteId, setEditingSpriteId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
@@ -47,6 +47,9 @@ export function useCardPrinter(t: Translator) {
   }
   function mutate(change: (current: PrinterState) => void, save = true) { change(stateRef.current); publish(save); }
   function currentSprite(id: string) { return stateRef.current.sprites.find((sprite) => sprite.id === id); }
+  function prepareSpritePreview(sprite: Sprite) {
+    return mounted.current && currentSprite(sprite.id) === sprite ? preview.prepareSprite(sprite) : Promise.resolve();
+  }
   function selectedBackTargets() { return orderedCards(stateRef.current).filter(({ sprite, index }) => !sprite.isGridLoading && sprite.cards[index]?.backSelected && !sprite.cards[index]?.isBack); }
   function spriteName(sprite: Sprite) { return sprite.name?.trim() || t("spritePlaceholder").replace("{number}", String(sprite.gridNumber)); }
   function backName(back: Back) { return back.name?.trim() || t("backPlaceholder").replace("{number}", String(back.backNumber)); }
@@ -79,12 +82,19 @@ export function useCardPrinter(t: Translator) {
     void withWorkspaceLoading(async () => {
       const saved = await readState();
       const restored = await restoreState(saved, await spriteWorker);
+      if (mounted.current) await Promise.all([
+        ...restored.sprites.map(sprite => preview.prepareSprite(sprite)),
+        ...restored.backs.map(back => preview.prepareBack(back))
+      ]);
       if (mounted.current) {
         stateRef.current = restored; publish();
         unsubscribe = subscribeTrickMessages("card-printer", () => { void processMessages(); });
         await processMessages();
       }
-      else restored.sprites.forEach((sprite) => { releaseImage(sprite.image); sprite.detectedTiles?.forEach((tile) => releaseImage(tile.image)); });
+      else {
+        restored.sprites.forEach((sprite) => { releaseImage(sprite.image); sprite.detectedTiles?.forEach((tile) => releaseImage(tile.image)); });
+        restored.backs.forEach(back => releaseImage(back.image));
+      }
     }).catch((error) => console.warn("Unable to restore sprites", error));
     return () => {
       mounted.current = false;
@@ -107,11 +117,13 @@ export function useCardPrinter(t: Translator) {
       for (const original of images) {
         const [dpi, source] = await Promise.all([imageDpi(original), prepareImageFile(original)]);
         const image = await loadImage(source);
+        if (!mounted.current) { releaseImage(image); return; }
         const columns = Math.max(1, Math.min(12, Math.floor(grid?.columns || 1)));
         const rows = Math.max(1, Math.min(12, Math.floor(grid?.rows || 1)));
         const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
         stateRef.current.sprites.push(sprite);
         await initializeCards(stateRef.current, sprite, worker);
+        await prepareSpritePreview(sprite);
         publish();
       }
     });
@@ -122,16 +134,23 @@ export function useCardPrinter(t: Translator) {
     await withWorkspaceLoading(async () => {
       for (const original of images) {
         const source = await prepareImageFile(original);
-        stateRef.current.backs.push({ id: crypto.randomUUID(), kind: "file", name: "", fileName: original.name, source, image: await loadImage(source) });
+        const back: Back = { id: crypto.randomUUID(), kind: "file", name: "", fileName: original.name, source, image: await loadImage(source) };
+        if (!mounted.current) { releaseImage(back.image); return; }
+        await preview.prepareBack(back);
+        if (!mounted.current) { releaseImage(back.image); preview.clearBack(back.id); return; }
+        stateRef.current.backs.push(back);
         publish();
       }
     });
   }
-  async function recalculate(sprite: Sprite) {
+  async function recalculate(sprite: Sprite, regenerateThumbnails = true) {
     sprite.isGridLoading = true;
     sprite.loadingStartedAt = Date.now();
     publish(false);
-    try { await initializeCards(stateRef.current, sprite, await spriteWorker); }
+    try {
+      await initializeCards(stateRef.current, sprite, await spriteWorker);
+      if (regenerateThumbnails) await prepareSpritePreview(sprite);
+    }
     finally { sprite.isGridLoading = false; sprite.gridProgress = undefined; sprite.loadingStartedAt = undefined; publish(); }
   }
   function removeSprite(id: string) {
@@ -182,8 +201,7 @@ export function useCardPrinter(t: Translator) {
     if (!sprite) return;
     sprite.backIndex = index === null ? null : Math.max(0, Math.min(sprite.rows * sprite.columns - 1, index));
     sprite.backFollowsLast = sprite.backIndex === sprite.rows * sprite.columns - 1;
-    preview.clearSprite(id);
-    await recalculate(sprite);
+    await recalculate(sprite, false);
   }
   async function detect(id: string) {
     const sprite = currentSprite(id);
@@ -203,6 +221,7 @@ export function useCardPrinter(t: Translator) {
       groupCardsByFront(stateRef.current);
       preview.clearSprite(id);
       await initializeCards(stateRef.current, sprite, await spriteWorker);
+      await prepareSpritePreview(sprite);
       previous.forEach((card, index) => { if (sprite.cards[index]) Object.assign(sprite.cards[index], card); });
     } catch (error: any) { if (error?.name !== "AbortError") { console.error("Unable to detect cards", error); window.alert(t("detectionError")); } }
     finally { sprite.detectRequestId = undefined; sprite.gridProgress = undefined; sprite.isGridLoading = false; setBusy(false); publish(); }

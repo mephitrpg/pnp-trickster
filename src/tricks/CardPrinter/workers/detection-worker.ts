@@ -52,10 +52,23 @@ const rectify = (input, corners) => {
 };
 
 const detect = async (source, report, editedRegions) => {
-  report(1); const image = new OffscreenCanvas(source.width, source.height), context = image.getContext("2d", { willReadFrequently: true }); context.putImageData(new ImageData(new Uint8ClampedArray(source.pixels), source.width, source.height), 0, 0);
-  const regions = editedRegions || findRegions(image, report), pixels = context.getImageData(0, 0, source.width, source.height), tiles = [];
-  for (let index = 0; index < regions.length; index++) { tiles.push(await rectify(pixels, regions[index].corners).convertToBlob({ type: "image/png" })); report(70 + (index + 1) / Math.max(1, regions.length) * 30); }
-  if (!regions.length) report(100); return { sources: tiles, regions: regions.map(({ corners }) => ({ corners })) };
+  report(1);
+  const bitmap = await createImageBitmap(source);
+  const image = new OffscreenCanvas(bitmap.width, bitmap.height);
+  try {
+    const context = image.getContext("2d", { willReadFrequently: true });
+    if (!context) throw new Error("Unable to read scan pixels");
+    context.drawImage(bitmap, 0, 0);
+    const regions = editedRegions || findRegions(image, report), pixels = context.getImageData(0, 0, image.width, image.height), tiles = [];
+    for (let index = 0; index < regions.length; index++) {
+      const tile = rectify(pixels, regions[index].corners);
+      try { tiles.push(await tile.convertToBlob({ type: "image/png" })); }
+      finally { tile.width = 0; tile.height = 0; }
+      report(70 + (index + 1) / Math.max(1, regions.length) * 30);
+    }
+    if (!regions.length) report(100);
+    return { sources: tiles, regions: regions.map(({ corners }) => ({ corners })) };
+  } finally { bitmap.close(); image.width = 0; image.height = 0; }
 };
 
 self.addEventListener("message", async ({ data }) => { if (!data?.id || !["detect", "rectify"].includes(data.type)) return; try { const result = await detect(data.source, (progress) => self.postMessage({ id: data.id, progress: Math.round(progress) }), data.type === "rectify" ? data.regions : undefined); self.postMessage({ id: data.id, result }); } catch (error) { self.postMessage({ id: data.id, error: error.message || String(error) }); } });

@@ -23,23 +23,21 @@ function tiff(compressed) {
   return bytes;
 }
 
-test("TIFF conversion decodes plain and Deflate images in both browser and worker paths", async () => {
-  const { prepareImageFile } = await importTypeScript("../src/tricks/CardPrinter/logic/model.ts");
+test("shared worker TIFF conversion decodes plain and Deflate images for Card Printer and Mod Preview", async () => {
+  const { imageOperations } = await importTypeScript("../src/tricks/CardPrinter/workers/image-operations.ts");
   const { prepareWorkerImage } = await importTypeScript("../src/tricks/ModPreview/workers/prepare-image.ts");
-  const previous = { document: global.document, OffscreenCanvas: global.OffscreenCanvas, ImageData: global.ImageData };
+  const previous = { OffscreenCanvas: global.OffscreenCanvas, ImageData: global.ImageData };
   const captured = [];
   class Canvas {
     constructor(width, height) { this.width = width; this.height = height; }
     getContext() { return { putImageData: data => captured.push(data) }; }
-    toBlob(callback) { callback(new Blob(["png"], { type: "image/png" })); }
     async convertToBlob() { return new Blob(["png"], { type: "image/png" }); }
   }
-  global.document = { createElement: () => new Canvas() };
   global.OffscreenCanvas = Canvas;
   global.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
   try {
     for (const compressed of [false, true]) {
-      for (const prepare of [prepareImageFile, prepareWorkerImage]) {
+      for (const prepare of [imageOperations.prepare, prepareWorkerImage]) {
         const result = await prepare(new File([tiff(compressed)], "sample.tiff", { type: "image/tiff" }));
         assert.equal(result.name, "sample.png");
         assert.equal(result.type, "image/png");

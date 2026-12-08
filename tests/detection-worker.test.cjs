@@ -28,7 +28,8 @@ const workerSource = compileTypeScript(readFileSync(path.join(__dirname, "../src
 function makeWorker() {
   let handler;
   const messages = [];
-  vm.compileFunction(workerSource, ["OffscreenCanvas", "ImageData", "self"])(OffscreenCanvas, ImageData, {
+  vm.compileFunction(workerSource, ["OffscreenCanvas", "ImageData", "createImageBitmap", "self"])(OffscreenCanvas, ImageData,
+    async source => ({ width: source.width, height: source.height, pixels: new ImageData(new Uint8ClampedArray(source.pixels), source.width, source.height), close() {} }), {
     addEventListener: (_, callback) => { handler = callback; }, postMessage: (message) => messages.push(message)
   });
   return async (type, source, regions) => {

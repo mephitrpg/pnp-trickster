@@ -16,13 +16,9 @@ const request = (type: string, source: Blob, regions?: unknown, onProgress: (pro
   const id = ++nextRequestId;
   pending.set(id, { resolve, reject, onProgress });
   onStart(id);
-  createImageBitmap(source).then((bitmap) => {
-    if (!pending.has(id)) { bitmap.close(); return; }
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), context = canvas.getContext("2d");
-    context.drawImage(bitmap, 0, 0); bitmap.close();
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    worker.postMessage({ id, type, regions, source: { width: canvas.width, height: canvas.height, pixels: pixels.data.buffer } }, [pixels.data.buffer]);
-  }).catch((error) => { pending.delete(id); reject(error); });
+  if (!pending.has(id)) return;
+  try { worker.postMessage({ id, type, regions, source }); }
+  catch (error) { pending.delete(id); reject(error); }
 });
 export const detectAndStraighten = (source, onProgress, onStart) => request("detect", source, undefined, onProgress, onStart);
 export const straightenRegions = (source, regions) => request("rectify", source, regions);

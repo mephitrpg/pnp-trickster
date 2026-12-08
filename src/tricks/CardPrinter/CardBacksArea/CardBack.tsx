@@ -22,7 +22,9 @@ export function CardBack({ back, controller, t, canApply, onScrollGrid }: {
     <div className="back-selection-bar"><span className="back-select-label">{placeholder}</span>
       <button className="back-remove-button" type="button" aria-label={`${t("removeBack")}: ${displayName}`} onClick={() => controller.removeBack(back.id)}><RemoveIcon /></button>
     </div>
-    <div className="back-thumbnail"><img src={imageUrl} alt={displayName} loading="lazy" onClick={() => controller.setLightbox({ src: imageUrl, alt: displayName })} /></div>
+    <div className="back-thumbnail">{imageUrl
+      ? <img src={imageUrl} alt={displayName} loading="lazy" onClick={() => controller.setLightbox({ src: imageUrl, alt: displayName })} />
+      : <span className="back-thumbnail-loading" role="status">{t("processing")}</span>}</div>
     <div className="back-details">
       <label>{t("backName")}
         <input defaultValue={back.name || ""} placeholder={placeholder} onBlur={(event) => controller.mutate((state) => { const current = state.backs.find((entry) => entry.id === back.id); if (current) { current.name = event.target.value.trim(); current.customName = Boolean(current.name); } })} />

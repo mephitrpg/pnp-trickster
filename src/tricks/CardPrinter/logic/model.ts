@@ -1,5 +1,4 @@
 import { readImageDpi } from "../utils/image-dpi.ts";
-import { decodeTiff } from "../../../utils/tiff-decoder";
 
 export type CardScale = "stretch" | "cover" | "contain";
 export type Card = { selected: boolean; backSelected: boolean; isBack: boolean; backId: string | null; frontScale: CardScale; backScale: CardScale };
@@ -37,13 +36,7 @@ export function validImageFiles(files: FileList | File[] | null): File[] {
 }
 export async function prepareImageFile(file: File): Promise<File> {
   if (!(["image/tiff", "image/tif"].includes(file.type.toLowerCase()) || /\.tiff?$/i.test(file.name))) return file;
-  const bytes = await file.arrayBuffer();
-  const image = decodeTiff(bytes);
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width; canvas.height = image.height;
-  canvas.getContext("2d")!.putImageData(new ImageData(image.pixels, canvas.width, canvas.height), 0, 0);
-  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error("TIFF conversion failed")), "image/png"));
-  return new File([blob], file.name.replace(/\.tiff?$/i, ".png"), { type: "image/png" });
+  return (await import("../workers/image-worker-client.ts")).prepareImage(file);
 }
 export const loadImage = (source: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image();
