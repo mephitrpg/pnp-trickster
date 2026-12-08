@@ -12,6 +12,7 @@ export function PrintSettingsArea({ controller }: { controller: CardPrinterContr
       <label>{t("print")}<select value={state.mode} onChange={(event) => controller.mutate((s) => { s.mode = event.target.value as typeof s.mode; })}>
         <option value="front">{t("frontOnly")}</option><option value="back">{t("backOnly")}</option>
         <option value="both">{t("bothSides")}</option>
+        <option value="gutter-fold">{t("gutterFold")}</option>
       </select></label>
       <label>{t("pageFormat")}<select value={state.pageFormat} onChange={(event) => controller.mutate((s) => { s.pageFormat = event.target.value; })}>
         {PAGE_FORMATS.map((format: string) => <option value={format} key={format}>{format}</option>)}
@@ -25,5 +26,6 @@ export function PrintSettingsArea({ controller }: { controller: CardPrinterContr
       <button className="action-button" type="button" disabled={controller.busy || !controller.selected.length} onClick={() => void controller.download()}>{t("previewPdf")}</button>
       <button className="action-button secondary" type="button" onClick={() => void controller.reset()}>{t("reset")}</button>
     </div>
+    {state.mode === "gutter-fold" && <p className="gutter-fold-help">{t("gutterFoldHelp")}</p>}
   </section>;
 }

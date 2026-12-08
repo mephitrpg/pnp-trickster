@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from "../../../../vendor/pdf-lib.esm.min.js";
+import { PDFDocument, degrees, rgb } from "../../../../vendor/pdf-lib.esm.min.js";
 
 const bitmapFor = (source) => createImageBitmap(source);
 const tileBounds = (bitmap, columns, rows, index, detectedRects) => {
@@ -84,6 +84,22 @@ const handlers = {
     sprites = Array.isArray(sprites) ? sprites.filter((sprite) => sprite?.id && sprite.source) : [];
     backs = Array.isArray(backs) ? backs.filter((back) => back?.id && typeof back.kind === "string") : [];
     selected = Array.isArray(selected) ? selected.filter((item) => item?.spriteId && Number.isInteger(item.index)) : [];
+    const selectedPageSize = PAGE_SIZES[pageFormat] || PAGE_SIZES.A4;
+    const pageSize = orientation === "landscape" ? [selectedPageSize[1], selectedPageSize[0]] : selectedPageSize;
+    const margin = 24, mm = 72 / 25.4, cardWidth = width * mm, cardHeight = height * mm;
+    const gutter = 8 * mm;
+    // Both halves use the same grid, reflected about the physical sheet centre.
+    const foldLayouts = [false, true].map(rotated => {
+      const tileWidth = rotated ? cardHeight : cardWidth, tileHeight = rotated ? cardWidth : cardHeight;
+      const columns = Math.floor((pageSize[0] / 2 - margin - gutter / 2) / tileWidth);
+      const rows = Math.floor((pageSize[1] - margin * 2) / tileHeight);
+      const capacity = columns > 0 && rows > 0 && tileWidth > 0 && tileHeight > 0 ? columns * rows : 0;
+      return { rotated, tileWidth, tileHeight, columns, rows, capacity };
+    });
+    const foldLayout = foldLayouts[1].capacity > foldLayouts[0].capacity ? foldLayouts[1] : foldLayouts[0];
+    if (mode === "gutter-fold" && (!Number.isFinite(foldLayout.capacity) || foldLayout.capacity < 1)) {
+      throw new Error("GUTTER_FOLD_DOES_NOT_FIT");
+    }
     const images = new Map();
     await Promise.all(sprites.map(async (sprite) => { images.set(sprite.id, await bitmapFor(sprite.source)); await Promise.all((sprite.detectedTiles || []).map(async (tile, index) => images.set(`${sprite.id}:${index}`, await bitmapFor(tile)))); }));
     await Promise.all(backs.filter((back) => back.kind === "file").map(async (back) => images.set(back.id, await bitmapFor(back.source))));
@@ -91,7 +107,7 @@ const handlers = {
     // A sprite card used as a back is source material, never a printable card.
     selected = selected.filter((item) => spriteById.get(item.spriteId)?.backIndex !== item.index);
     const backById = new Map(backs.map((back) => [back.id, back]));
-    const pdf = await PDFDocument.create(), selectedPageSize = PAGE_SIZES[pageFormat] || PAGE_SIZES.A4, pageSize = orientation === "landscape" ? [selectedPageSize[1], selectedPageSize[0]] : selectedPageSize, margin = 24, mm = 72 / 25.4, cardWidth = width * mm, cardHeight = height * mm;
+    const pdf = await PDFDocument.create();
     const imageFor = (item, face) => {
       if (face === "front") { const sprite = spriteById.get(item.spriteId); if (!sprite) return null; return sprite.detectedTiles?.[item.index] ? { bitmap: images.get(`${item.spriteId}:${item.index}`), columns: 1, rows: 1, index: 0 } : { bitmap: images.get(item.spriteId), columns: item.columns, rows: item.rows, index: item.index, detectedRects: sprite.detectedRects }; }
       const back = backById.get(item.backId);
@@ -100,6 +116,22 @@ const handlers = {
       const sprite = spriteById.get(back.spriteId);
       if (!sprite) return null;
       const index = back.kind === "sprite-grid-card" ? sprite.backIndex : back.index; return sprite.detectedTiles?.[index] ? { bitmap: images.get(`${sprite.id}:${index}`), columns: 1, rows: 1, index: 0 } : { bitmap: images.get(sprite.id), columns: sprite.columns, rows: sprite.rows, index, detectedRects: sprite.detectedRects };
+    };
+    const drawCard = async (page, item, face, x, y, rotated = false) => {
+      const image = imageFor(item, face);
+      if (image) {
+        const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
+        const png = await pdf.embedPng(await pngBytes(fitTile(tile, face === "front" ? item.frontScale : item.backScale, cardWidth / cardHeight)));
+        // When rotated, the tops face the gutter. After folding, both tops coincide.
+        page.drawImage(png, {
+          x: x + (rotated && face === "back" ? cardHeight : 0),
+          y: y + (rotated && face === "front" ? cardWidth : 0),
+          width: cardWidth, height: cardHeight,
+          rotate: degrees(rotated ? face === "front" ? -90 : 90 : 0)
+        });
+      } else {
+        page.drawRectangle({ x, y, width: rotated ? cardHeight : cardWidth, height: rotated ? cardWidth : cardHeight, color: rgb(1, 1, 1) });
+      }
     };
     const columns = Math.max(1, Math.floor((pageSize[0] - margin * 2) / cardWidth)), rows = Math.max(1, Math.floor((pageSize[1] - margin * 2) / cardHeight)), cardsPerPage = columns * rows;
     const addSide = async (face, first = 0, count = selected.length - first) => {
@@ -112,21 +144,38 @@ const handlers = {
           row: Math.floor(slot / columns)
         }));
         for (let slot = 0; slot < countOnPage; slot++) {
-          const item = selected[start + slot], image = imageFor(item, face);
+          const item = selected[start + slot];
           const { column, row } = placements[slot], x = originX + column * cardWidth, y = originY - (row + 1) * cardHeight;
-          if (image) {
-            const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
-            const png = await pdf.embedPng(await pngBytes(fitTile(tile, face === "front" ? item.frontScale : item.backScale, cardWidth / cardHeight)));
-            page.drawImage(png, { x, y, width: cardWidth, height: cardHeight });
-          } else {
-            page.drawRectangle({ x, y, width: cardWidth, height: cardHeight, color: rgb(1, 1, 1) });
-          }
+          await drawCard(page, item, face, x, y);
         }
         drawCutGuides(page, placements, originX, originY, cardWidth, cardHeight);
         start += countOnPage;
       }
     };
-    if (mode === "both") {
+    if (mode === "gutter-fold") {
+      const { columns, rows, capacity, tileWidth, tileHeight, rotated } = foldLayout;
+      const foldX = pageSize[0] / 2;
+      const left = foldX - gutter / 2 - columns * tileWidth, right = foldX + gutter / 2;
+      const top = (pageSize[1] + rows * tileHeight) / 2;
+      for (let first = 0; first < selected.length; first += capacity) {
+        const page = pdf.addPage(pageSize), count = Math.min(capacity, selected.length - first);
+        const fronts = [], reverses = [];
+        for (let slot = 0; slot < count; slot++) {
+          const column = slot % columns, row = Math.floor(slot / columns), backColumn = columns - 1 - column;
+          const y = top - (row + 1) * tileHeight, item = selected[first + slot];
+          await drawCard(page, item, "front", left + column * tileWidth, y, rotated);
+          await drawCard(page, item, "back", right + backColumn * tileWidth, y, rotated);
+          fronts.push({ column, row });
+          reverses.push({ column: backColumn, row });
+        }
+        drawCutGuides(page, fronts, left, top, tileWidth, tileHeight);
+        drawCutGuides(page, reverses, right, top, tileWidth, tileHeight);
+        page.drawLine({
+          start: { x: foldX, y: margin }, end: { x: foldX, y: pageSize[1] - margin },
+          color: rgb(.5, .5, .5), thickness: .5, dashArray: [3, 3]
+        });
+      }
+    } else if (mode === "both") {
       for (let first = 0; first < selected.length; first += cardsPerPage) {
         await addSide("front", first, cardsPerPage);
         await addSide("back", first, cardsPerPage);

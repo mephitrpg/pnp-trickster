@@ -1,4 +1,5 @@
 /* Styles specific to Sprites Printer. */
+.gutter-fold-help { margin: 12px 0 0; color: #b9c1d7; font-size: 12px; line-height: 1.6; }
 /* Let the sprite workspace use the entire content area instead of leaving the
    shared dark workspace gutter around its panel. */
 .workspace:has(.sprites-page) { padding: 0; }

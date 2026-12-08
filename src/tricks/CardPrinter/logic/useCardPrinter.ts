@@ -316,7 +316,10 @@ export function useCardPrinter(t: Translator) {
         Object.assign(document.createElement("a"), { href: url, download: t("cardsPdfFilename") }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
-    } catch (error) { console.error("Unable to create PDF", error); window.alert(t("pdfCreateError")); }
+    } catch (error) {
+      console.error("Unable to create PDF", error);
+      window.alert(t(error instanceof Error && error.message === "GUTTER_FOLD_DOES_NOT_FIT" ? "gutterFoldDoesNotFit" : "pdfCreateError"));
+    }
     finally { setBusy(false); }
   }
   async function reset() { if (!window.confirm(t("resetConfirm"))) return; if (timer.current) clearTimeout(timer.current); dirty.current = false; await writeQueue.current; await clearState(); window.location.reload(); }

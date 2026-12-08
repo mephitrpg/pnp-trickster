@@ -4,11 +4,11 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const { compileTypeScript } = require("./load-typescript.cjs");
-let PDFDocument, PDFDict, PDFName, rgb;
+let PDFDocument, PDFDict, PDFName, decodePDFRawStream, degrees, rgb;
 
 test.before(async () => {
   const library = readFileSync(path.join(__dirname, "../vendor/pdf-lib.esm.min.js"));
-  ({ PDFDocument, PDFDict, PDFName, rgb } = await import(`data:text/javascript;base64,${library.toString("base64")}`));
+  ({ PDFDocument, PDFDict, PDFName, decodePDFRawStream, degrees, rgb } = await import(`data:text/javascript;base64,${library.toString("base64")}`));
 });
 
 const workerPath = path.join(__dirname, "../src/tricks/CardPrinter/workers/sprite-worker.ts");
@@ -40,8 +40,8 @@ function makeWorker() {
     }
   }
   // Compile in this realm so pdf-lib's instanceof checks see native arrays.
-  vm.compileFunction(workerSource, ["PDFDocument", "rgb", "OffscreenCanvas", "createImageBitmap", "self"], { filename: workerPath })(
-    PDFDocument, rgb, OffscreenCanvas,
+  vm.compileFunction(workerSource, ["PDFDocument", "degrees", "rgb", "OffscreenCanvas", "createImageBitmap", "self"], { filename: workerPath })(
+    PDFDocument, degrees, rgb, OffscreenCanvas,
     async (source) => {
       assert.ok(source, "Image decoding requires a source");
       const bitmap = { ...source, closed: false, close() { this.closed = true; } };
@@ -162,4 +162,112 @@ test("serializes the original worker error name and stack", async () => {
   assert.match(response.errorStack, /^TypeError: /);
   assert.ok(response.errorStack.includes(workerPath), "Stack identifies the worker source");
   assert.equal(response.result, undefined);
+});
+
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < .00001, `${actual} should equal ${expected}`);
+const pageContents = page => page.node.Contents().asArray().map(ref =>
+  Buffer.from(decodePDFRawStream(page.doc.context.lookup(ref)).decode()).toString()).join("\n");
+
+// Recover the actual image transforms from the exported PDF, rather than
+// reproducing the worker's layout calculation in the test.
+function imagePlacements(page) {
+  const tokens = pageContents(page).trim().split(/\s+/), stack = [], images = [];
+  let matrix = [1, 0, 0, 1, 0, 0];
+  tokens.forEach((token, index) => {
+    if (token === "q") stack.push(matrix.slice());
+    if (token === "Q") matrix = stack.pop();
+    if (token === "cm") {
+      const [a, b, c, d, e, f] = matrix;
+      const [A, B, C, D, E, F] = tokens.slice(index - 6, index).map(Number);
+      matrix = [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
+    }
+    if (token === "Do") images.push(matrix.slice());
+  });
+  return images;
+}
+
+function foldPayload(count, options = {}) {
+  return {
+    sprites: Array.from({ length: count }, (_, index) => ({
+      id: `front-${index}`, columns: 1, rows: 1, backIndex: null,
+      source: { name: `front-${index}`, width: 3, height: 5 }
+    })),
+    backs: Array.from({ length: count }, (_, index) => ({
+      id: `back-${index}`, kind: "file", source: { name: `back-${index}`, width: 3, height: 5 }
+    })),
+    selected: Array.from({ length: count }, (_, index) => ({
+      spriteId: `front-${index}`, columns: 1, rows: 1, index: 0, backId: `back-${index}`
+    })),
+    mode: "gutter-fold", width: 63, height: 88, ...options
+  };
+}
+
+for (const { name, count, options, expected, rotated } of [
+  { name: "portrait poker cards", count: 5, options: {}, expected: [8, 2], rotated: true },
+  { name: "landscape poker cards", count: 5, options: { orientation: "landscape" }, expected: [8, 2], rotated: false },
+  { name: "multiple columns and a partial row", count: 14, options: { width: 30, height: 60 }, expected: [24, 4], rotated: false },
+  { name: "Letter sheets", count: 5, options: { pageFormat: "Letter" }, expected: [8, 2], rotated: true }
+]) {
+  test(`gutter fold pairs ${name} at true size across the sheet centre`, async () => {
+    const worker = makeWorker(), payload = foldPayload(count, options);
+    const response = await worker.send("create-pdf", payload);
+    assert.equal(response.error, undefined, response.error);
+    const pdf = await PDFDocument.load(response.result);
+    assert.deepEqual(pdf.getPages().map(page => imagePlacements(page).length), expected);
+    assert.deepEqual(worker.drawCalls.map(({ source }) => source), Array.from({ length: count }, (_, i) => [`front-${i}`, `back-${i}`]).flat());
+    assert.ok(worker.bitmaps.every(bitmap => bitmap.closed));
+    for (const page of pdf.getPages()) {
+      const images = imagePlacements(page), pageWidth = page.getWidth();
+      for (let index = 0; index < images.length; index += 2) {
+        const front = images[index], back = images[index + 1];
+        for (const image of [front, back]) {
+          near(Math.hypot(image[0], image[1]), payload.width * 72 / 25.4);
+          near(Math.hypot(image[2], image[3]), payload.height * 72 / 25.4);
+          near(rotated ? image[0] : image[1], 0);
+          const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [
+            image[0] * x + image[2] * y + image[4], image[1] * x + image[3] * y + image[5]
+          ]);
+          assert.ok(corners.every(([x, y]) => x >= 24 - .00001 && x <= pageWidth - 24 + .00001 && y >= 24 - .00001 && y <= page.getHeight() - 24 + .00001));
+        }
+        // Reflect the back's top and bottom centres through the fold. They must
+        // coincide with the front, including asymmetric art and quarter turns.
+        for (const y of [0, 1]) {
+          const fx = front[0] / 2 + front[2] * y + front[4], fy = front[1] / 2 + front[3] * y + front[5];
+          const bx = back[0] / 2 + back[2] * y + back[4], by = back[1] / 2 + back[3] * y + back[5];
+          near(fx + bx, pageWidth);
+          near(fy, by);
+          assert.ok(fx < pageWidth / 2 && bx > pageWidth / 2);
+        }
+      }
+      const content = pageContents(page);
+      assert.match(content, /\[\s*3\s+3\s*\]\s+0\s+d/, "Fold line is dashed");
+      const lines = [...content.matchAll(/([\d.eE+-]+) ([\d.eE+-]+) m\s+([\d.eE+-]+) ([\d.eE+-]+) l/g)];
+      const fold = lines.find(line => Math.abs(Number(line[1]) - pageWidth / 2) < .00001 && Math.abs(Number(line[3]) - pageWidth / 2) < .00001);
+      assert.ok(fold, "Fold line is at the physical sheet centre");
+      near(Number(fold[2]), 24);
+      near(Number(fold[4]), page.getHeight() - 24);
+    }
+  });
+}
+
+test("gutter fold keeps missing backs blank without shifting later pairs", async () => {
+  const worker = makeWorker(), payload = foldPayload(3);
+  payload.selected[1].backId = "deleted";
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, undefined, response.error);
+  const [page] = (await PDFDocument.load(response.result)).getPages();
+  const images = imagePlacements(page);
+  assert.equal(images.length, 5);
+  assert.deepEqual(worker.drawCalls.map(({ source }) => source), ["front-0", "back-0", "front-1", "front-2", "back-2"]);
+  // The last back remains opposite the last front, leaving the middle back blank.
+  near(images[3][4] + images[3][2] / 2 + images[4][4] + images[4][2] / 2, page.getWidth());
+  near(images[3][5] + images[3][1] / 2, images[4][5] + images[4][1] / 2);
+});
+
+test("gutter fold rejects an oversized pair before decoding images", async () => {
+  const worker = makeWorker();
+  const response = await worker.send("create-pdf", foldPayload(1, { width: 200, height: 200 }));
+  assert.equal(response.error, "GUTTER_FOLD_DOES_NOT_FIT");
+  assert.equal(response.result, undefined);
+  assert.equal(worker.bitmaps.length, 0);
 });

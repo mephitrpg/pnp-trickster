@@ -21,7 +21,7 @@ export type Back = {
 };
 export type PrinterState = {
   sprites: Sprite[]; backs: Back[]; cardOrder: string[];
-  mode: "front" | "back" | "both"; pageFormat: string;
+  mode: "front" | "back" | "both" | "gutter-fold"; pageFormat: string;
   orientation: "portrait" | "landscape"; width: number; height: number;
   hideNotPrintable: boolean; view: "two-columns" | "single-column";
   selectionAnchorId: string | null;
@@ -151,7 +151,7 @@ export async function restoreState(saved: any, worker: typeof import("../workers
   if (!saved) return state;
   state.hideNotPrintable = saved.hideNotPrintable !== false;
   if (!saved.sprites?.length) return state;
-  state.mode = ["front", "back", "both"].includes(saved.mode) ? saved.mode : "both";
+  state.mode = ["front", "back", "both", "gutter-fold"].includes(saved.mode) ? saved.mode : "both";
   state.pageFormat = PAGE_FORMATS.includes(saved.pageFormat) ? saved.pageFormat : "A4";
   state.orientation = saved.orientation === "landscape" ? "landscape" : "portrait";
   state.view = saved.view === "single-column" ? "single-column" : "two-columns";
