@@ -224,6 +224,89 @@ test("invalid dimensions and crop marks that do not fit are rejected instead of 
   await assert.rejects(createBooklet(file, { ...DEFAULT_BOOKLET, pageHeight: NaN }), /invalidDimensions/);
 });
 
+test("booklet margins position pages from the top and left and reserve space for crop marks", async () => {
+  const { getBookletLayout, getCropMarks } = await model;
+  const options = { sheetWidth: 220, sheetHeight: 300, pageWidth: 90, pageHeight: 250, marginLeft: 10, marginTop: 15, cropMarks: true };
+  const layout = getBookletLayout(options);
+  assert.equal(layout.x, 10);
+  assert.equal(layout.y, 35);
+  assert.equal(getCropMarks(layout).length, 10);
+  assert.throws(() => getBookletLayout({ ...options, marginLeft: 2 }), /marksDoNotFit/);
+  assert.throws(() => getBookletLayout({ ...options, marginTop: 51 }), /pagesDoNotFit/);
+  assert.throws(() => getBookletLayout({ ...options, marginLeft: 37 }), /marksDoNotFit/);
+});
+
+test("finished pages exceeding half-sheet width or sheet height do not fit", async () => {
+  const { getBookletLayout } = await model;
+  const options = { sheetWidth: 210, sheetHeight: 297, pageWidth: 105, pageHeight: 297, marginLeft: 0, marginTop: 0, cropMarks: false };
+  assert.doesNotThrow(() => getBookletLayout(options));
+  assert.throws(() => getBookletLayout({ ...options, pageWidth: 105.1 }), /pagesDoNotFit/);
+  assert.throws(() => getBookletLayout({ ...options, pageHeight: 297.1 }), /pagesDoNotFit/);
+  assert.throws(() => getBookletLayout({ ...options, marginLeft: 1 }), /pagesDoNotFit/);
+  assert.throws(() => getBookletLayout({ ...options, cropMarks: true }), /marksDoNotFit/);
+});
+
+test("fractional dimensions remain exact across margins, crop marks, fitting and layout", async () => {
+  const { fitFinishedPage, updateBookletMargins, getBookletLayout, getCropMarks, roundMillimeters, resizeFinishedPage } = await model;
+  const settings = { sheetWidth: 215.9, sheetHeight: 279.4, pageWidth: 100, pageHeight: 200, marginLeft: 0.1, marginRight: 0.2, marginTop: 0.3, marginBottom: 0.4, cropMarks: true };
+  const fitted = fitFinishedPage(settings.sheetWidth, settings.sheetHeight, settings);
+  assert.deepEqual([fitted.pageWidth, fitted.pageHeight], [103.8, 270.7]);
+  const layout = getBookletLayout(fitted);
+  assert.equal(getCropMarks(layout).length, 10);
+  let current = fitted;
+  for (let i = 0; i < 50; i++) {
+    current = updateBookletMargins(current, { marginLeft: 1.1 }, false);
+    current = updateBookletMargins(current, { marginLeft: 0.1 }, false);
+    current = updateBookletMargins(current, { cropMarks: false }, false);
+    current = updateBookletMargins(current, { cropMarks: true }, false);
+  }
+  assert.deepEqual([current.pageWidth, current.pageHeight, current.marginLeft], [103.8, 270.7, 0.1]);
+  assert.doesNotThrow(() => getBookletLayout(current));
+  assert.throws(() => getBookletLayout({ ...current, cropMarks: false, pageWidth: 107.801 }), /pagesDoNotFit/);
+  assert.equal(roundMillimeters(0.1 + 0.2), 0.3);
+  const ratio = 63 / 88;
+  assert.equal(resizeFinishedPage(settings, "pageWidth", 63, ratio).pageHeight, 88);
+});
+
+test("increasing margins and enabling crop marks resize pages to fit", async () => {
+  const { updateBookletMargins, getBookletLayout, getBookletPosition, resizeFinishedPage } = await model;
+  const initial = { sheetWidth: 210, sheetHeight: 297, pageWidth: 105, pageHeight: 297, marginLeft: 0, marginTop: 0, cropMarks: false };
+  const margins = updateBookletMargins(initial, { marginLeft: 10, marginTop: 20 }, false);
+  assert.equal(margins.pageWidth, 100);
+  assert.equal(margins.pageHeight, 277);
+  const restored = updateBookletMargins(margins, { marginLeft: 0, marginTop: 0 }, false);
+  assert.deepEqual([restored.pageWidth, restored.pageHeight], [105, 297]);
+  const otherMargins = updateBookletMargins(initial, { marginRight: 10, marginBottom: 20 }, false);
+  assert.deepEqual([otherMargins.pageWidth, otherMargins.pageHeight], [100, 277]);
+  const restoredOther = updateBookletMargins(otherMargins, { marginRight: 0, marginBottom: 0 }, false);
+  assert.deepEqual([restoredOther.pageWidth, restoredOther.pageHeight], [105, 297]);
+  const marked = updateBookletMargins(initial, { cropMarks: true }, false);
+  assert.deepEqual([marked.marginLeft, marked.marginTop, marked.pageWidth, marked.pageHeight], [0, 0, 101, 289]);
+  assert.doesNotThrow(() => getBookletLayout(marked));
+  const unmarked = updateBookletMargins(marked, { cropMarks: false, marginLeft: 0, marginTop: 0 }, false);
+  assert.deepEqual([unmarked.pageWidth, unmarked.pageHeight], [105, 297]);
+  const withMargins = { ...initial, pageWidth: 101, pageHeight: 289, marginLeft: 4, marginRight: 4, marginTop: 4, marginBottom: 4 };
+  const markedWithMargins = updateBookletMargins(withMargins, { cropMarks: true }, false);
+  assert.deepEqual([markedWithMargins.pageWidth, markedWithMargins.pageHeight], [97, 281]);
+  assert.deepEqual([markedWithMargins.marginLeft, markedWithMargins.marginRight, markedWithMargins.marginTop, markedWithMargins.marginBottom], [4, 4, 4, 4]);
+  const restoredWithMargins = updateBookletMargins(markedWithMargins, { cropMarks: false }, false);
+  assert.deepEqual([restoredWithMargins.pageWidth, restoredWithMargins.pageHeight], [101, 289]);
+  const proportional = updateBookletMargins(initial, { marginTop: 20 }, true);
+  near(proportional.pageWidth / proportional.pageHeight, initial.pageWidth / initial.pageHeight);
+  const centered = { ...initial, pageHeight: 148.5, marginTop: 74.25 };
+  const centeredMarked = updateBookletMargins(centered, { cropMarks: true }, true);
+  let position = getBookletPosition(centeredMarked);
+  near(position.y, centeredMarked.sheetHeight - position.y - centeredMarked.pageHeight);
+  near(position.x, centeredMarked.sheetWidth - position.x - 2 * centeredMarked.pageWidth);
+  assert.doesNotThrow(() => getBookletLayout(centeredMarked));
+  const centeredUnmarked = updateBookletMargins(centeredMarked, { cropMarks: false, marginLeft: 0 }, true);
+  position = getBookletPosition(centeredUnmarked);
+  near(position.y, centeredUnmarked.sheetHeight - position.y - centeredUnmarked.pageHeight);
+  near(position.x, centeredUnmarked.sheetWidth - position.x - 2 * centeredUnmarked.pageWidth);
+  const resized = resizeFinishedPage(marked, "pageWidth", 80, null);
+  assert.deepEqual([resized.marginTop, resized.marginBottom, resized.marginLeft, resized.marginRight], [0, 0, 0, 0]);
+});
+
 test("the sample PDF detects single covers, double, triple, quadruple and quintuple pages", async () => {
   const { readFile } = require("node:fs/promises");
   const { fixturePath } = await import("../scripts/create-pdf-booklet-fixture.mjs");

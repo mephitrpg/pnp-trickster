@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { appStore } from "../../app-core.ts";
 import { withLoading } from "../../components/LoadingOverlay/LoadingOverlay.tsx";
 import { downloadPdf } from "./download.ts";
@@ -8,15 +8,82 @@ import { Input } from "../../components/Input/Input.tsx";
 import { Button } from "../../components/Button/Button.tsx";
 import Dropdown from "../../components/Dropdown/Dropdown.tsx";
 import { SourcePages } from "./SourcePages.tsx";
-import { bookletOrder, DEFAULT_BOOKLET, DEFAULT_SPLIT, getBookletLayout, getLogicalPageAspect, getLogicalPages, getSourceSplitOptions, MAX_SPLIT_PARTS, PAPER_SIZES, resizeFinishedPage, type BookletOptions, type SourcePage, type SplitOptions } from "./model.ts";
+import { loadPdfJs } from "../../components/PdfPreview/pdfjs.ts";
+import { bookletOrder, DEFAULT_BOOKLET, DEFAULT_SPLIT, fitFinishedPage, getBookletLayout, getBookletPosition, getCropMarks, getLogicalPages, getSourceSplitOptions, MAX_SPLIT_PARTS, PAPER_SIZES, resizeFinishedPage, roundMillimeters, updateBookletMargins, type BookletOptions, type LogicalPage, type SourcePage, type SplitOptions } from "./model.ts";
 
 const STORE_KEY = "pdf-booklet";
+const INITIAL_BOOKLET: BookletOptions = { ...DEFAULT_BOOKLET, sheetWidth: 210, sheetHeight: 297, pageWidth: 97, pageHeight: 281, marginLeft: 4, marginTop: 4, marginRight: 4, marginBottom: 4 };
 type Paper = keyof typeof PAPER_SIZES | "custom";
-type SavedState = { file?: File; booklet?: BookletOptions; split?: SplitOptions; keepPageAspect?: boolean; paper?: Paper };
+type Orientation = "portrait" | "landscape";
+type SavedState = { file?: File; booklet?: BookletOptions; split?: SplitOptions; keepPageAspect?: boolean; paper?: Paper; orientation?: Orientation };
 
 function paperFromDimensions({ sheetWidth, sheetHeight }: BookletOptions): Paper {
   return (Object.entries(PAPER_SIZES).find(([, [w, h]]) =>
     (w === sheetWidth && h === sheetHeight) || (h === sheetWidth && w === sheetHeight))?.[0] as Paper | undefined) ?? "custom";
+}
+
+function SheetPreview({ booklet, file, logical, order }: { booklet: BookletOptions; file: File | null; logical: LogicalPage[]; order: [number | null, number | null][] }) {
+  const { t } = useLocalization();
+  const clipId = useId();
+  const [images, setImages] = useState<(string | null)[]>([]);
+  const [failed, setFailed] = useState(false);
+  const firstSide = JSON.stringify((order[0] ?? [null, null]).map(index => index === null ? null : logical[index]));
+  useEffect(() => {
+    let active = true, loadingTask: any, renderTask: any;
+    setImages([]); setFailed(false);
+    if (!file) return;
+    void (async () => {
+      const [pdfjs, data] = await Promise.all([loadPdfJs(), file.arrayBuffer()]);
+      if (!active) return;
+      loadingTask = pdfjs.getDocument({ data });
+      const pdf = await loadingTask.promise;
+      const result: (string | null)[] = [];
+      for (const logicalPage of JSON.parse(firstSide) as (LogicalPage | null)[]) {
+        if (!active) return;
+        if (!logicalPage) { result.push(null); continue; }
+        const page = await pdf.getPage(logicalPage.sourceIndex + 1);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(1.5, 800 / Math.max(base.width, base.height)) });
+        const source = document.createElement("canvas"); source.width = Math.ceil(viewport.width); source.height = Math.ceil(viewport.height);
+        renderTask = page.render({ canvasContext: source.getContext("2d"), viewport });
+        await renderTask.promise; renderTask = undefined;
+        if (!active) return;
+        const { bounds } = logicalPage;
+        const sx = bounds.left / base.width * viewport.width, sy = (base.height - bounds.top) / base.height * viewport.height;
+        const sw = (bounds.right - bounds.left) / base.width * viewport.width, sh = (bounds.top - bounds.bottom) / base.height * viewport.height;
+        const cropped = document.createElement("canvas"); cropped.width = Math.max(1, Math.ceil(sw)); cropped.height = Math.max(1, Math.ceil(sh));
+        cropped.getContext("2d").drawImage(source, sx, sy, sw, sh, 0, 0, cropped.width, cropped.height);
+        result.push(cropped.toDataURL());
+      }
+      if (active) setImages(result);
+    })().catch(error => { if (active) { console.warn("Unable to render layout preview", error); setFailed(true); } });
+    return () => { active = false; renderTask?.cancel(); void loadingTask?.destroy(); };
+  }, [file, firstSide]);
+  const { sheetWidth, sheetHeight, pageWidth, pageHeight, cropMarks } = booklet;
+  if (![sheetWidth, sheetHeight, pageWidth, pageHeight].every(value => Number.isFinite(value) && value > 0)) return null;
+  const position = getBookletPosition(booklet), x = position.x, y = sheetHeight - position.y - pageHeight;
+  const pad = Math.max(sheetWidth, sheetHeight) * 0.06;
+  let marks: ReturnType<typeof getCropMarks> = [];
+  try { if (cropMarks) marks = getCropMarks(getBookletLayout(booklet)); } catch { /* The warning explains why marks cannot be shown. */ }
+  return <section className="booklet-layout-preview" aria-label={t.text("layoutPreview")}>
+    <div><strong>{t("layoutPreview")}</strong><p>{t("layoutPreviewHelp")}</p>
+      <p>{t("sheetWidth")} × {t("sheetHeight")}: {sheetWidth} × {sheetHeight} mm<br />{t("pageWidth")} × {t("pageHeight")}: {pageWidth} × {pageHeight} mm</p>
+      {!file && <p>{t("layoutPreviewUpload")}</p>}
+      {(x < -0.001 || y < -0.001 || x + 2 * pageWidth > sheetWidth + 0.001 || y + pageHeight > sheetHeight + 0.001) && <p>{t("layoutPreviewOverflow")}</p>}
+      {failed && <p role="status">{t("sourcePreviewError")}</p>}
+    </div>
+    <svg role="img" aria-label={t.text("layoutPreviewDescription")} viewBox={`${-pad} ${-pad} ${sheetWidth + 2 * pad} ${sheetHeight + 2 * pad}`}>
+      <defs><clipPath id={clipId}><rect x={0} y={0} width={sheetWidth} height={sheetHeight} /></clipPath></defs>
+      <rect x={0} y={0} width={sheetWidth} height={sheetHeight} className="booklet-layout-sheet" />
+      <g clipPath={`url(#${clipId})`}>
+        {[0, 1].map(index => <g key={index}>
+          {images[index] ? <image href={images[index]} x={x + index * pageWidth} y={y} width={pageWidth} height={pageHeight} preserveAspectRatio="none" /> : null}
+          {!file && <rect x={x + index * pageWidth} y={y} width={pageWidth} height={pageHeight} className="booklet-layout-page" />}
+        </g>)}
+      </g>
+      {marks.map((line, index) => <line key={index} x1={line.x1} y1={sheetHeight - line.y1} x2={line.x2} y2={sheetHeight - line.y2} className="booklet-layout-mark" />)}
+    </svg>
+  </section>;
 }
 
 export default function PdfPrinter() {
@@ -24,27 +91,27 @@ export default function PdfPrinter() {
   const input = useRef<HTMLInputElement>(null);
   const changedByUser = useRef(false);
   const processing = useRef<AbortController | null>(null);
+  const pageAspect = useRef<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState("uploadPreview");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [booklet, setBooklet] = useState(DEFAULT_BOOKLET);
+  const [booklet, setBooklet] = useState(INITIAL_BOOKLET);
   const [paper, setPaper] = useState<Paper>("A4");
+  const [orientation, setOrientation] = useState<Orientation>("portrait");
   const [keepPageAspect, setKeepPageAspect] = useState(true);
-  const lastPageDimension = useRef<"pageWidth" | "pageHeight">("pageWidth");
   const [splitSettings, setSplit] = useState(DEFAULT_SPLIT);
   const [pages, setPages] = useState<SourcePage[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [restored, setRestored] = useState(false);
   const split = getSourceSplitOptions(pages, splitSettings);
   const logical = getLogicalPages(pages, split);
-  const pageAspect = getLogicalPageAspect(logical);
   const order = bookletOrder(logical.length);
   let layoutError = "";
   try { getBookletLayout(booklet); } catch (error) { layoutError = (error as Error).message; }
   const unavailable = busy || analyzing || !pages.length;
   const canSplit = logical.length > pages.length;
-  const landscape = booklet.sheetWidth >= booklet.sheetHeight;
+  const landscape = orientation === "landscape";
 
   useEffect(() => () => { processing.current?.abort(); }, []);
 
@@ -54,9 +121,15 @@ export default function PdfPrinter() {
       if (active && !changedByUser.current && saved?.file) {
         setFile(saved.file);
         if (saved.booklet) {
-          const next = { ...DEFAULT_BOOKLET, ...saved.booklet };
+          const next = { ...INITIAL_BOOKLET, ...saved.booklet };
+          if (saved.booklet.marginLeft === undefined) next.marginLeft = Math.max(0, (next.sheetWidth - 2 * next.pageWidth) / 2);
+          if (saved.booklet.marginTop === undefined) next.marginTop = Math.max(0, (next.sheetHeight - next.pageHeight) / 2);
+          if (saved.booklet.marginRight === undefined) next.marginRight = Math.max(0, next.sheetWidth - next.marginLeft - 2 * next.pageWidth);
+          if (saved.booklet.marginBottom === undefined) next.marginBottom = Math.max(0, next.sheetHeight - next.marginTop - next.pageHeight);
+          for (const key of ["sheetWidth", "sheetHeight", "pageWidth", "pageHeight", "marginLeft", "marginRight", "marginTop", "marginBottom"] as const) next[key] = roundMillimeters(next[key]);
           setBooklet(next);
           setPaper(saved.paper ?? paperFromDimensions(next));
+          setOrientation(saved.orientation ?? (next.sheetWidth >= next.sheetHeight ? "landscape" : "portrait"));
         }
         setKeepPageAspect(saved.keepPageAspect ?? true);
         if (saved.split) setSplit({ ...DEFAULT_SPLIT, ...saved.split });
@@ -68,10 +141,10 @@ export default function PdfPrinter() {
   useEffect(() => {
     if (!restored) return;
     const timer = window.setTimeout(() => {
-      appStore.set(STORE_KEY, file ? { file, booklet, split: splitSettings, keepPageAspect, paper } : null).catch(error => console.warn("Unable to save PDF settings", error));
+      appStore.set(STORE_KEY, file ? { file, booklet, split: splitSettings, keepPageAspect, paper, orientation } : null).catch(error => console.warn("Unable to save PDF settings", error));
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [restored, file, booklet, splitSettings, keepPageAspect, paper]);
+  }, [restored, file, booklet, splitSettings, keepPageAspect, paper, orientation]);
 
   useEffect(() => {
     let active = true;
@@ -87,11 +160,6 @@ export default function PdfPrinter() {
     }).finally(() => { if (active) setAnalyzing(false); });
     return () => { active = false; controller.abort(); };
   }, [file]);
-
-  useEffect(() => {
-    if (!keepPageAspect || pageAspect === null) return;
-    setBooklet(current => resizeFinishedPage(current, lastPageDimension.current, current[lastPageDimension.current], pageAspect));
-  }, [keepPageAspect, pageAspect]);
 
   function chooseFile(nextFile?: File) {
     if (!nextFile || busy) return;
@@ -149,10 +217,10 @@ export default function PdfPrinter() {
     setFile(null);
     setPages([]);
     setAnalyzing(false);
-    setBooklet(DEFAULT_BOOKLET);
+    setBooklet(INITIAL_BOOKLET);
     setPaper("A4");
+    setOrientation("portrait");
     setKeepPageAspect(true);
-    lastPageDimension.current = "pageWidth";
     setSplit(DEFAULT_SPLIT);
     setStatus("uploadPreview");
     if (input.current) input.current.value = "";
@@ -185,36 +253,45 @@ export default function PdfPrinter() {
           <div className="booklet-field"><span>{t("paper")}</span>
             <Dropdown<Paper> value={paper} defaultValue="A4" options={[...Object.keys(PAPER_SIZES) as (keyof typeof PAPER_SIZES)[], "custom"]}
               label={t.text("paper")} disabled={busy} renderOption={value => value === "custom" ? t.text("customPaper") : value}
-              onChange={value => {
-                setPaper(value);
-                if (value !== "custom") {
-                  const size = PAPER_SIZES[value];
-                  setBooklet(current => ({ ...current, sheetWidth: size[landscape ? 1 : 0], sheetHeight: size[landscape ? 0 : 1] }));
-                }
-              }} />
+              onChange={setPaper} />
           </div>
           <div className="booklet-field"><span>{t("orientation")}</span>
-            <Dropdown value={landscape ? "landscape" : "portrait"} defaultValue="landscape" options={["landscape", "portrait"]}
-              label={t.text("orientation")} disabled={busy} renderOption={value => t.text(value)} onChange={value => {
-                if ((value === "landscape") !== landscape) setBooklet(current => ({ ...current, sheetWidth: current.sheetHeight, sheetHeight: current.sheetWidth }));
-              }} />
+            <Dropdown<Orientation> value={orientation} defaultValue="portrait" options={["portrait", "landscape"]}
+              label={t.text("orientation")} disabled={busy} renderOption={value => t.text(value)} onChange={setOrientation} />
           </div>
           {(["sheetWidth", "sheetHeight"] as const).map(key => <label key={key}>{t(key)}<span className="booklet-dimension">
-            <Input type="number" aria-label={t.text(key)} value={booklet[key]} min={1} max={2000} step={0.1} disabled={busy || paper !== "custom"} onChange={value => setBooklet(current => ({ ...current, [key]: value }))} /><span>mm</span>
+            <Input type="number" aria-label={t.text(key)} value={booklet[key]} min={1} max={2000} step={0.1} precision={3} live disabled={busy || paper !== "custom"} onChange={value => setBooklet(current => ({ ...current, [key]: roundMillimeters(value) }))} /><span>mm</span>
           </span></label>)}
         </div>
         <div className="booklet-fields booklet-finished-dimensions">
-          {(["pageWidth", "pageHeight"] as const).map(key => <label key={key}>{t(key)}<span className="booklet-dimension">
-            <Input type="number" aria-label={t.text(key)} value={booklet[key]} min={1} max={2000} step={0.1} onChange={value => {
-              lastPageDimension.current = key;
-              setBooklet(current => resizeFinishedPage(current, key, value, keepPageAspect ? pageAspect : null));
-            }} /><span>mm</span>
+          {(["marginTop", "marginBottom", "marginLeft", "marginRight"] as const).map(key => <label key={key}>{t(key)}<span className="booklet-dimension">
+            <Input type="number" aria-label={t.text(key)} value={booklet[key] ?? 0} min={0} max={2000} step={1} precision={3} live onChange={value => setBooklet(current => updateBookletMargins(current, { [key]: value }, keepPageAspect))} /><span>mm</span>
           </span></label>)}
         </div>
-        <label className="booklet-checkbox"><input type="checkbox" checked={keepPageAspect} onChange={event => setKeepPageAspect(event.target.checked)} />{t("keepPageAspect")}</label>
-        <label className="booklet-checkbox"><input type="checkbox" checked={booklet.cropMarks} onChange={event => setBooklet(current => ({ ...current, cropMarks: event.target.checked }))} />{t("cropMarks")}</label>
-        <p className="booklet-help">{t("sizeHelp")}</p>
+        <div className="booklet-checkbox-row">
+          <label className="booklet-checkbox"><input type="checkbox" checked={booklet.cropMarks} onChange={event => {
+            const checked = event.target.checked;
+            setBooklet(current => updateBookletMargins(current, { cropMarks: checked }, keepPageAspect));
+          }} />{t("cropMarks")}</label>
+        </div>
+        <div className="booklet-fields booklet-finished-dimensions">
+          {(["pageWidth", "pageHeight"] as const).map(key => <label key={key}>{t(key)}<span className="booklet-dimension">
+            <Input type="number" aria-label={t.text(key)} value={booklet[key]} min={1} max={2000} step={0.1} precision={3} live onFocus={() => { pageAspect.current = booklet.pageWidth / booklet.pageHeight; }} onBlur={() => { pageAspect.current = null; }} onChange={value => {
+              setBooklet(current => resizeFinishedPage(current, key, value, keepPageAspect ? pageAspect.current ?? current.pageWidth / current.pageHeight : null));
+            }} /><span>mm</span>
+          </span></label>)}
+          <label className="booklet-checkbox booklet-page-proportions"><input type="checkbox" checked={keepPageAspect} onChange={event => { pageAspect.current = null; setKeepPageAspect(event.target.checked); }} />{t("keepPageAspect")}</label>
+          <Button className="booklet-reset-sheet" variant="secondary" disabled={busy || paper === "custom"} onClick={() => {
+            if (paper === "custom") return;
+            const size = PAPER_SIZES[paper];
+            const width = size[landscape ? 1 : 0], height = size[landscape ? 0 : 1];
+            pageAspect.current = null;
+            setBooklet(current => fitFinishedPage(width, height, current));
+          }}>{t("resetSheetSize")}</Button>
+        </div>
         {layoutError && <p className="booklet-error" role="alert">{t(layoutError)}</p>}
+        <p className="booklet-help">{t("sizeHelp")}</p>
+        <SheetPreview booklet={booklet} file={file} logical={logical} order={order} />
       </fieldset>
       <fieldset className="booklet-settings" disabled={busy}>
         <legend>{t("splitSettings")}</legend>

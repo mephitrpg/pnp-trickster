@@ -70,15 +70,15 @@ export async function createBooklet(file: PdfFile, options: BookletOptions = DEF
   const pages = source.getPages();
   const logical = getLogicalPages(pages.map(page => page.getSize()), split);
   for (const pair of bookletOrder(logical.length)) {
-    const sheet = output.addPage([options.sheetWidth * MM_TO_PT, options.sheetHeight * MM_TO_PT]);
+    const sheet = output.addPage([layout.sheetWidth * MM_TO_PT, layout.sheetHeight * MM_TO_PT]);
     for (const [slot, index] of pair.entries()) {
       if (index === null) continue;
       const page = logical[index];
       const embedded = await output.embedPage(pages[page.sourceIndex], page.bounds);
       sheet.drawPage(embedded, {
-        x: (layout.x + slot * options.pageWidth) * MM_TO_PT,
+        x: (layout.x + slot * layout.pageWidth) * MM_TO_PT,
         y: layout.y * MM_TO_PT,
-        width: options.pageWidth * MM_TO_PT, height: options.pageHeight * MM_TO_PT
+        width: layout.pageWidth * MM_TO_PT, height: layout.pageHeight * MM_TO_PT
       });
     }
     if (options.cropMarks) for (const line of getCropMarks(layout)) sheet.drawLine({
