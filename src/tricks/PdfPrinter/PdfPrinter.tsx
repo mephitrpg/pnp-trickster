@@ -9,6 +9,7 @@ import { Button } from "../../components/Button/Button.tsx";
 import Dropdown from "../../components/Dropdown/Dropdown.tsx";
 import { SourcePages } from "./SourcePages.tsx";
 import { loadPdfJs } from "../../components/PdfPreview/pdfjs.ts";
+import { useFileDrop } from "../CardPrinter/utils/useFileDrop.ts";
 import { bookletOrder, DEFAULT_BOOKLET, DEFAULT_SPLIT, fitFinishedPage, getBookletLayout, getBookletPosition, getCropMarks, getOriginalCropMarks, getOriginalPageLayout, getLogicalPages, getSourceSplitOptions, MAX_SPLIT_PARTS, PAPER_SIZES, resizeFinishedPage, roundMillimeters, updateBookletMargins, type BookletOptions, type LogicalPage, type SourcePage, type SplitOptions } from "./model.ts";
 
 const STORE_KEY = "pdf-booklet";
@@ -112,7 +113,7 @@ export default function PdfPrinter() {
   const [file, setFile] = useState<File | null>(null);
   const [status, setStatus] = useState("uploadPreview");
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  const { dragging, ...dropHandlers } = useFileDrop(files => chooseFile(files[0]));
   const [booklet, setBooklet] = useState(INITIAL_BOOKLET);
   const [paper, setPaper] = useState<Paper>("A4");
   const [orientation, setOrientation] = useState<Orientation>("portrait");
@@ -249,11 +250,7 @@ export default function PdfPrinter() {
     <h1>{t("pdfBooklet")}</h1>
     <p className="lede">{t("bookletLede")}</p>
     <div className="panel">
-      <div className={`drop-zone${dragging ? " dragging" : ""}`}
-        onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
-        onDragOver={(event) => event.preventDefault()}
-        onDragLeave={(event) => { event.preventDefault(); setDragging(false); }}
-        onDrop={(event) => { event.preventDefault(); setDragging(false); chooseFile(event.dataTransfer.files[0]); }}>
+      <div className={`drop-zone${dragging ? " dragging" : ""}`} {...dropHandlers}>
         <div>
           <div className="upload-icon">↥</div>
           <h2>{t("dropPdf")}</h2>
