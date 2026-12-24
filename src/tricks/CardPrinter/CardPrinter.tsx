@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { CardFrontsArea } from "./CardFrontsArea/CardFrontsArea.tsx";
 import { CardBacksArea } from "./CardBacksArea/CardBacksArea.tsx";
 import { PrintSettingsArea } from "./PrintSettingsArea/PrintSettingsArea.tsx";
@@ -7,15 +7,14 @@ import ImagePreview from "../../components/ImagePreview/ImagePreview.tsx";
 import { useCardPrinter } from "./logic/useCardPrinter.ts";
 import { IMAGE_ACCEPT } from "./logic/model.ts";
 import { useLocalization } from "../../LocalizationProvider.tsx";
+import { useFileDrop } from "./utils/useFileDrop.ts";
 
 export default function CardPrinter() {
   const { t } = useLocalization();
   const controller = useCardPrinter(t.text);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const dropZone = <div className={`drop-zone${dragging ? " dragging" : ""}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
-    onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { event.preventDefault(); setDragging(false); }}
-    onDrop={(event) => { event.preventDefault(); setDragging(false); void controller.addSprites(event.dataTransfer.files); }}>
+  const { dragging, ...dropHandlers } = useFileDrop(files => { void controller.addSprites(files); });
+  const dropZone = <div className={`drop-zone${dragging ? " dragging" : ""}`} {...dropHandlers}>
     <div>
       <div className="sprite-grid">{Array.from({ length: 24 }, (_, index) => <i className="sprite-cell" key={index} />)}</div>
       <h2>{t("dropSprites")}</h2><p>{t("imageTypes")}</p>
