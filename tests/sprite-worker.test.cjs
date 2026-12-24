@@ -21,6 +21,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 function makeWorker() {
   let messageHandler;
   let response;
+  const streamedPages = [];
   const drawCalls = [];
   const bitmaps = [];
   const fills = [];
@@ -55,19 +56,34 @@ function makeWorker() {
         assert.equal(type, "message");
         messageHandler = handler;
       },
-      postMessage(message) { response = message; }
+      postMessage(message) { if (message.page) streamedPages.push(message.page); else response = message; }
     }
   );
   return {
-    drawCalls, bitmaps, fills,
-    async send(type, payload) {
+    drawCalls, bitmaps, fills, streamedPages,
+    async send(type, payload, streamPages = false) {
       response = undefined;
-      await messageHandler({ data: { id: 1, type, payload } });
+      await messageHandler({ data: { id: 1, type, payload, streamPages } });
       assert.equal(response?.id, 1, "Worker responds to the original request");
       return response;
     }
   };
 }
+
+test("streamed previews contain embedded images on every page, including reused images", async () => {
+  const worker = makeWorker();
+  const payload = payloadFor("back", [{ id: "back", kind: "file", source: { name: "back", width: 3, height: 5 } }]);
+  payload.selected = Array.from({ length: 3 }, () => ({ ...payload.selected[0] }));
+  payload.width = 100; payload.height = 100;
+  const response = await worker.send("create-pdf", payload, true);
+  assert.equal(response.error, undefined, response.error);
+  assert.equal(worker.streamedPages.length, 4);
+  for (const bytes of worker.streamedPages) {
+    const pdf = await PDFDocument.load(bytes);
+    const images = pdf.getPage(0).node.Resources().lookup(PDFName.of("XObject"), PDFDict);
+    for (const key of images.keys()) assert.ok(pdf.context.lookup(images.get(key)), "Preview image reference resolves");
+  }
+});
 
 function payloadFor(backId = null, backs = []) {
   return {

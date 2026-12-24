@@ -1,9 +1,30 @@
 import { tr } from "../../localization.ts";
 import { withLoading } from "../LoadingOverlay/LoadingOverlay.tsx";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createRoot } from "react-dom/client";
 import { loadPdfJs } from "./pdfjs.ts";
 import { Button } from "../Button/Button.tsx";
+import { SplitButton } from "../SplitButton/SplitButton.tsx";
 import type { DuplexOffset } from "./duplex-offset.ts";
+
+function DownloadIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3" /></svg>;
+}
+
+function PrintIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM18 12h.01" /></svg>;
+}
+
+type DownloadFormat = "pdf" | "psd" | "ora";
+const layeredFormats = ["psd", "ora"] as const;
+const formatLabels = { psd: "PSD - Photoshop", ora: "ORA - Krita / GIMP" };
+function DownloadControls({ layered, disabled, onDownload }: { layered: boolean; disabled: boolean; onDownload: (format: DownloadFormat) => void }) {
+  if (!layered) return <Button className="pdf-preview-download" disabled={disabled} onClick={() => onDownload("pdf")}><DownloadIcon />{tr("pdfPreviewDownload")}</Button>;
+  return <SplitButton className="pdf-preview-download" disabled={disabled} onClick={() => onDownload("pdf")}
+    toggleLabel={tr("pdfPreviewFormat")} options={layeredFormats.map(format => ({ label: formatLabels[format], onClick: () => onDownload(format) }))}>
+    <DownloadIcon />{tr("pdfPreviewDownload")}
+  </SplitButton>;
+}
 
 (() => {
   const offsetStorageKey = "pnp-trickster.pdf-preview.duplex-offset";
@@ -51,8 +72,8 @@ import type { DuplexOffset } from "./duplex-offset.ts";
       <header>
         <div className="pdf-preview-heading"><p>{text.label}</p><h2>{text.title}</h2></div>
         <div className="pdf-preview-actions">
-          <Button variant="secondary" data-print-preview="" disabled>{text.print}</Button>
-          <Button data-download-preview="" disabled>{text.download}</Button>
+          <Button variant="secondary" className="pdf-preview-print" data-print-preview="" disabled><PrintIcon />{text.print}</Button>
+          <div className="pdf-preview-download-controls" data-download-controls="" />
         </div>
         <Button variant="unstyled" className="pdf-preview-close" aria-label={text.close}>×</Button>
       </header>
@@ -71,9 +92,11 @@ import type { DuplexOffset } from "./duplex-offset.ts";
       <div className="pdf-preview-pages" data-pdf-pages="" />
     </div>);
     const pages = modal.querySelector("[data-pdf-pages]");
+    const downloadRoot = createRoot(modal.querySelector("[data-download-controls]"));
     previews.set(modal, () => {
       if (closed) return;
       closed = true;
+      downloadRoot.unmount();
       resolveClosed();
       events.abort();
       renderTask?.cancel();
@@ -94,7 +117,8 @@ import type { DuplexOffset } from "./duplex-offset.ts";
     const inputY = form.elements.namedItem("offsetY") as HTMLInputElement;
     const setBusy = (value: boolean) => {
       busy = value;
-      modal.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button:not(.pdf-preview-close), input").forEach(control => { control.disabled = value; });
+      modal.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button:not(.pdf-preview-close):not([data-download-controls] button), input:not([data-download-controls] input)").forEach(control => { control.disabled = value; });
+      if (!closed) downloadRoot.render(<DownloadControls layered={!!options.createLayered} disabled={value} onDownload={download} />);
     };
     const renderPreview = async (bytes: Uint8Array, pageNumberOffset = 0, singlePage = false, totalPages?: number) => {
       if (closed) return;
@@ -143,13 +167,20 @@ import type { DuplexOffset } from "./duplex-offset.ts";
       inputX.value = inputY.value = "0";
       commitOffset();
     }, { signal: events.signal });
-    modal.querySelector("[data-download-preview]").addEventListener("click", () => {
+    async function download(format: DownloadFormat) {
       if (busy || closed) return;
-      const anchor = document.createElement("a");
-      anchor.href = activeUrl;
-      anchor.download = filename;
-      anchor.click();
-    }, { signal: events.signal });
+      if (format === "pdf") { Object.assign(document.createElement("a"), { href: activeUrl, download: filename }).click(); return; }
+      setBusy(true);
+      try {
+        const bytes = await withLoading(() => options.createLayered(format, events.signal));
+        if (closed) return;
+        const url = URL.createObjectURL(new Blob([bytes.slice().buffer], { type: format === "psd" ? "image/vnd.adobe.photoshop" : "image/openraster" }));
+        Object.assign(document.createElement("a"), { href: url, download: filename.replace(/\.pdf$/i, "") + "." + format }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        if (!closed) { console.error("Unable to create layered document", error); window.alert(tr("pdfPreviewLayeredError")); }
+      } finally { if (!closed) setBusy(false); }
+    }
     modal.querySelector("[data-print-preview]").addEventListener("click", async () => {
       const offset = commitOffset();
       if (!offset) return;

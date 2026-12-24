@@ -336,13 +336,15 @@ export function useCardPrinter(t: Translator) {
     if (!selected.length) return;
     setBusy(true);
     try {
-      const createPdf = async (onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void, signal?: AbortSignal) => (await spriteWorker).createPdf({
+      const payload = {
         sprites: current.sprites.filter((sprite) => sprite?.id && sprite.source).map(({ id, source, printDpi, columns, rows, backIndex, detectedRects, detectedTiles }) => ({ id, source, dpi: { x: printDpi, y: printDpi }, columns, rows, backIndex, detectedRects, detectedTiles: detectedTiles?.filter((tile) => tile?.source).map((tile) => tile.source) })),
         backs: current.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, kind, spriteId, index, source, dpi }) => ({ id, kind, spriteId, index, source, dpi })),
         selected: selected.flatMap(({ sprite, index }) => Array.from({ length: sprite.cards[index].copies }, () => ({ spriteId: sprite.id, columns: sprite.columns, rows: sprite.rows, index, backId: sprite.cards[index].backId, frontScale: sprite.cards[index].frontScale, backScale: sprite.cards[index].backScale }))),
         mode: current.mode, pageFormat: current.pageFormat, orientation: current.orientation, width: current.width, height: current.height, bleed: current.bleed, bleedColor: current.bleedColor, canvasColor: current.canvasColor
-      }, onProgress, onPage, signal) as Promise<Uint8Array>;
-      if (typeof window.showPdfPreview === "function") await window.showPdfPreview(createPdf, t("cardsPdfFilename"));
+      };
+      const createPdf = async (onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void, signal?: AbortSignal) => (await spriteWorker).createPdf(payload, onProgress, onPage, signal);
+      const createLayered = async (format: "psd" | "ora", signal: AbortSignal) => (await spriteWorker).createPdf({ ...payload, layerFormat: format }, undefined, undefined, signal);
+      if (typeof window.showPdfPreview === "function") await window.showPdfPreview(createPdf, t("cardsPdfFilename"), { createLayered });
       else {
         const bytes = await withWorkspaceLoading(() => createPdf());
         const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "application/pdf" }));

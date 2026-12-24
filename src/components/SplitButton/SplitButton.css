@@ -1,0 +1,18 @@
+.ui-split-button { position: relative; display: inline-flex; max-width: 100%; vertical-align: middle; }
+.ui-split-button .ui-split-button-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.ui-split-button .ui-split-button-toggle { flex: 0 0 auto; padding-right: 10px; padding-left: 10px; border-left: 1px solid rgba(128, 120, 160, .5); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.ui-split-button .ui-button:hover:not(:disabled) { transform: none; }
+.ui-split-button .ui-button:focus-visible { position: relative; z-index: 1; }
+.ui-split-button-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ui-split-button-menu { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; min-width: 100%; box-sizing: border-box; padding: 4px; border: 1px solid #39425f; border-radius: 7px; background: #171d31; box-shadow: 0 8px 24px #0006; }
+.ui-split-button-menu--left { right: auto; left: 0; }
+.ui-split-button--arrow { display: inline-grid; grid-template-columns: minmax(0, auto) auto; }
+.ui-split-button-menu--arrow { grid-column: 2; grid-row: 1; right: auto; left: 0; }
+.ui-split-button-menu button { display: block; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: #e9ecf7; font: inherit; font-size: 12px; text-align: left; white-space: nowrap; cursor: pointer; }
+.ui-split-button-menu--wrap button { white-space: normal; overflow-wrap: anywhere; }
+.ui-split-button-menu button:hover:not(:disabled), .ui-split-button-menu button:focus-visible { outline: none; background: #413b64; color: #ece7ff; }
+.ui-split-button-menu button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 680px) { .ui-split-button .ui-split-button-main { width: auto; flex: 1 1 auto; } .ui-split-button .ui-split-button-toggle { width: auto; } }
+
+
+

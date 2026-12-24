@@ -1,6 +1,7 @@
 import { PDFDocument, degrees, rgb } from "../../../../vendor/pdf-lib.esm.min.js";
 import { cropImageSize } from "../utils/crop-size.ts";
 import type { PdfGenerationProgress } from "../../../components/PdfPreview/types.ts";
+import type { LayeredDocument } from "./layered-document.ts";
 
 const bitmapFor = (source) => createImageBitmap(source);
 const tileBounds = (bitmap, columns, rows, index, detectedRects) => {
@@ -91,7 +92,7 @@ const handlers = {
     bitmap.close();
     return result;
   },
-  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height, bleed = 0, bleedColor = "#000000", canvasColor = "#ffffff" }: { bleed?: number; bleedColor?: string; canvasColor?: string; sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number } = {}, onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void) {
+  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height, bleed = 0, bleedColor = "#000000", canvasColor = "#ffffff", layerFormat }: { bleed?: number; bleedColor?: string; canvasColor?: string; sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number; layerFormat?: "psd" | "ora" } = {}, onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void) {
     // The UI normally sends only complete entries, but workers must also tolerate
     // stale persisted state from earlier versions of the tool.
     sprites = Array.isArray(sprites) ? sprites.filter((sprite) => sprite?.id && sprite.source) : [];
@@ -99,6 +100,13 @@ const handlers = {
     selected = Array.isArray(selected) ? selected.filter((item) => item?.spriteId && Number.isInteger(item.index)) : [];
     const selectedPageSize = PAGE_SIZES[pageFormat] || PAGE_SIZES.A4;
     const pageSize = orientation === "landscape" ? [selectedPageSize[1], selectedPageSize[0]] : selectedPageSize;
+    const layered = layerFormat ? new (await import("./layered-document.ts")).LayeredDocument(pageSize) : null;
+    let layeredPage: ReturnType<LayeredDocument["page"]>;
+    const addPage = () => { if (layered) layeredPage = layered.page(); return pdf.addPage(pageSize); };
+    const cutGuides = (page, placements, x, y, w, h, bleed) => {
+      drawCutGuides(page, placements, x, y, w, h, bleed);
+      if (layered) drawCutGuides({ drawLine: ({ start, end, thickness }) => layered.line(layeredPage, start, end, thickness) }, placements, x, y, w, h, bleed);
+    };
     const margin = 24, mm = 72 / 25.4, cardWidth = width * mm, cardHeight = height * mm;
     bleed = Number.isFinite(bleed) ? Math.min(20, Math.max(0, bleed)) : 0;
     bleedColor = /^#[0-9a-f]{6}$/i.test(bleedColor) ? bleedColor : "#000000";
@@ -137,6 +145,8 @@ const handlers = {
       if (!onPage) return;
       const currentPage = pdf.getPageCount();
       onProgress?.({ phase: "page", page: currentPage, total: totalPages, completed: currentPage - 1 });
+      // Embedded images are written lazily; materialize them before copying the page.
+      await pdf.flush();
       const preview = await PDFDocument.create();
       const [page] = await preview.copyPages(pdf, [pdf.getPageCount() - 1]);
       preview.addPage(page);
@@ -154,11 +164,16 @@ const handlers = {
     };
     const drawCard = async (page, item, face, x, y, rotated = false) => {
       const image = imageFor(item, face);
+      const originalX = x, originalY = y;
       if (bleedPoints > 0) page.drawRectangle({ x, y, width: rotated ? cellHeight : cellWidth, height: rotated ? cellWidth : cellHeight, color: bleedRgb });
       x += bleedPoints; y += bleedPoints;
       if (image) {
         const bounds = tileBounds(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
         const scale = face === "front" ? item.frontScale : item.backScale;
+        if (layered) {
+          const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
+          layered.card(layeredPage, originalX, originalY, rotated ? cellHeight : cellWidth, rotated ? cellWidth : cellHeight, bleedPoints, bleedColor, fitTile(tile, scale, cardWidth / cardHeight, width, height, image.dpi, canvasColor), rotated, face);
+        }
         const key = JSON.stringify([bounds.x, bounds.y, bounds.width, bounds.height, scale, image.dpi, canvasColor]);
         let cached = embeddedImages.get(image.bitmap);
         if (!cached) { cached = new Map(); embeddedImages.set(image.bitmap, cached); }
@@ -176,6 +191,7 @@ const handlers = {
           rotate: degrees(rotated ? face === "front" ? -90 : 90 : 0)
         });
       } else {
+        if (layered) layered.card(layeredPage, originalX, originalY, rotated ? cellHeight : cellWidth, rotated ? cellWidth : cellHeight, bleedPoints, bleedColor, null, rotated, face);
         page.drawRectangle({ x, y, width: rotated ? cardHeight : cardWidth, height: rotated ? cardWidth : cardHeight, color: rgb(1, 1, 1) });
       }
       onProgress?.(Math.floor(++completedFaces / totalFaces * 100));
@@ -183,7 +199,7 @@ const handlers = {
     const addSide = async (face, first = 0, count = selected.length - first) => {
       const end = Math.min(selected.length, first + count);
       for (let start = first; start < end;) {
-        const page = pdf.addPage(pageSize), countOnPage = Math.min(cardsPerPage, end - start);
+        const page = addPage(), countOnPage = Math.min(cardsPerPage, end - start);
         onProgress?.({ phase: "current", page: pdf.getPageCount(), total: totalPages });
         const originX = (pageSize[0] - columns * cellWidth) / 2, originY = (pageSize[1] + rows * cellHeight) / 2;
         const placements = Array.from({ length: countOnPage }, (_, slot) => ({
@@ -195,7 +211,7 @@ const handlers = {
           const { column, row } = placements[slot], x = originX + column * cellWidth, y = originY - (row + 1) * cellHeight;
           await drawCard(page, item, face, x, y);
         }
-        drawCutGuides(page, placements, originX, originY, cellWidth, cellHeight, bleedPoints);
+        cutGuides(page, placements, originX, originY, cellWidth, cellHeight, bleedPoints);
         await publishPage();
         start += countOnPage;
       }
@@ -206,7 +222,7 @@ const handlers = {
       const left = foldX - gutter / 2 - columns * tileWidth, right = foldX + gutter / 2;
       const top = (pageSize[1] + rows * tileHeight) / 2;
       for (let first = 0; first < selected.length; first += capacity) {
-        const page = pdf.addPage(pageSize), count = Math.min(capacity, selected.length - first);
+        const page = addPage(), count = Math.min(capacity, selected.length - first);
         onProgress?.({ phase: "current", page: pdf.getPageCount(), total: totalPages });
         const fronts = [], reverses = [];
         for (let slot = 0; slot < count; slot++) {
@@ -217,8 +233,9 @@ const handlers = {
           fronts.push({ column, row });
           reverses.push({ column: backColumn, row });
         }
-        drawCutGuides(page, fronts, left, top, tileWidth, tileHeight, bleedPoints);
-        drawCutGuides(page, reverses, right, top, tileWidth, tileHeight, bleedPoints);
+        cutGuides(page, fronts, left, top, tileWidth, tileHeight, bleedPoints);
+        cutGuides(page, reverses, right, top, tileWidth, tileHeight, bleedPoints);
+        if (layered) layered.line(layeredPage, { x: foldX, y: margin }, { x: foldX, y: pageSize[1] - margin }, .5, true);
         page.drawLine({
           start: { x: foldX, y: margin }, end: { x: foldX, y: pageSize[1] - margin },
           color: rgb(.5, .5, .5), thickness: .5, dashArray: [3, 3]
@@ -234,7 +251,7 @@ const handlers = {
     else await addSide("front");
     images.forEach((bitmap) => bitmap.close());
     onProgress?.("save");
-    return await pdf.save();
+    return layered ? await layered.save(layerFormat) : await pdf.save();
   }
 };
 
