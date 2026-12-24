@@ -24,7 +24,7 @@ button, input { font: inherit; } button { cursor: pointer; }
 .tool-nav { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
 .tool-nav-scroll { display: grid; flex: 1 1 auto; min-height: 0; align-content: start; gap: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .tool-nav-scroll::-webkit-scrollbar { display: none; }
-.tool-nav-scroll > :first-child { margin-top: 0; }
+.tool-nav-scroll > .sidebar-label:first-child { margin-top: 14px; }
 .sidebar-scroll-button { display: grid; flex: 0 0 28px; width: 100%; place-items: center; border: 0; border-radius: 6px; background: transparent; color: #b8adff; transition: background .18s ease, color .18s ease; }
 .sidebar-scroll-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar-scroll-button:focus-visible { outline: 2px solid #b8adff; outline-offset: -2px; }
