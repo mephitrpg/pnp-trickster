@@ -1,4 +1,5 @@
 import { PDFDocument, degrees, rgb } from "../../../../vendor/pdf-lib.esm.min.js";
+import { cropImageSize } from "../utils/crop-size.ts";
 import type { PdfGenerationProgress } from "../../../components/PdfPreview/types.ts";
 
 const bitmapFor = (source) => createImageBitmap(source);
@@ -13,14 +14,20 @@ const tileCanvas = (bitmap, columns, rows, index, detectedRects?) => {
   canvas.getContext("2d").drawImage(bitmap, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
   return canvas;
 };
-const fitTile = (tile, scale, aspect) => {
+const fitTile = (tile, scale, aspect, widthMm, heightMm, dpi, canvasColor) => {
   if (scale === "stretch") return tile;
   const maxSide = Math.min(2400, Math.max(tile.width, tile.height));
   const width = Math.max(1, Math.round(aspect >= 1 ? maxSide : maxSide * aspect));
   const height = Math.max(1, Math.round(aspect >= 1 ? maxSide / aspect : maxSide));
   const canvas = new OffscreenCanvas(width, height), context = canvas.getContext("2d");
-  context.fillStyle = "#fff";
+  context.fillStyle = scale === "crop" ? canvasColor : "#fff";
   context.fillRect(0, 0, width, height);
+  if (scale === "crop") {
+    const size = cropImageSize(tile.width, tile.height, dpi, widthMm, heightMm);
+    const drawWidth = size.width * width, drawHeight = size.height * height;
+    context.drawImage(tile, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    return canvas;
+  }
   const factor = scale === "cover" ? Math.max(width / tile.width, height / tile.height) : Math.min(width / tile.width, height / tile.height);
   const drawWidth = tile.width * factor, drawHeight = tile.height * factor;
   context.drawImage(tile, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
@@ -36,7 +43,7 @@ const isMonochrome = (canvas) => {
   return distance / count < 24;
 };
 const pngBytes = async (canvas) => new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
-const drawCutGuides = (page, placements, originX, originY, width, height) => {
+const drawCutGuides = (page, placements, originX, originY, width, height, bleed = 0) => {
   if (!placements.length) return;
   // Detached crop ticks: 5 mm long with roughly 2 mm of clearance.
   const guide = 5 * 72 / 25.4, gap = 6, color = rgb(.28, .28, .28);
@@ -46,15 +53,20 @@ const drawCutGuides = (page, placements, originX, originY, width, height) => {
   const firstRow = Math.min(...rows), lastRow = Math.max(...rows);
   const left = originX + firstColumn * width, right = originX + (lastColumn + 1) * width;
   const top = originY - firstRow * height, bottom = originY - (lastRow + 1) * height;
-  // Put every cut position in the surrounding margin. The gap ensures no mark
-  // reaches the card edge, and no guide is drawn between neighbouring cards.
-  for (let column = firstColumn; column <= lastColumn + 1; column++) {
-    const x = originX + column * width;
+  // Mark both trim edges of each occupied row and column; adjacent cards
+  // have separate edges when bleed adds spacing between their trim boxes.
+  const xs = new Set<number>(), ys = new Set<number>();
+  for (const { column, row } of placements) {
+    xs.add(originX + column * width + bleed);
+    xs.add(originX + (column + 1) * width - bleed);
+    ys.add(originY - row * height - bleed);
+    ys.add(originY - (row + 1) * height + bleed);
+  }
+  for (const x of xs) {
     line({ x, y: top + gap }, { x, y: top + gap + guide });
     line({ x, y: bottom - gap }, { x, y: bottom - gap - guide });
   }
-  for (let row = firstRow; row <= lastRow + 1; row++) {
-    const y = originY - row * height;
+  for (const y of ys) {
     line({ x: left - gap, y }, { x: left - gap - guide, y });
     line({ x: right + gap, y }, { x: right + gap + guide, y });
   }
@@ -79,7 +91,7 @@ const handlers = {
     bitmap.close();
     return result;
   },
-  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height }: { sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number } = {}, onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void) {
+  async "create-pdf"({ sprites = [], backs = [], selected = [], mode, orientation, pageFormat, width, height, bleed = 0, bleedColor = "#000000", canvasColor = "#ffffff" }: { bleed?: number; bleedColor?: string; canvasColor?: string; sprites?: any[]; backs?: any[]; selected?: any[]; mode?: string; orientation?: string; pageFormat?: string; width?: number; height?: number } = {}, onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void) {
     // The UI normally sends only complete entries, but workers must also tolerate
     // stale persisted state from earlier versions of the tool.
     sprites = Array.isArray(sprites) ? sprites.filter((sprite) => sprite?.id && sprite.source) : [];
@@ -88,10 +100,15 @@ const handlers = {
     const selectedPageSize = PAGE_SIZES[pageFormat] || PAGE_SIZES.A4;
     const pageSize = orientation === "landscape" ? [selectedPageSize[1], selectedPageSize[0]] : selectedPageSize;
     const margin = 24, mm = 72 / 25.4, cardWidth = width * mm, cardHeight = height * mm;
+    bleed = Number.isFinite(bleed) ? Math.min(20, Math.max(0, bleed)) : 0;
+    bleedColor = /^#[0-9a-f]{6}$/i.test(bleedColor) ? bleedColor : "#000000";
+    canvasColor = /^#[0-9a-f]{6}$/i.test(canvasColor) ? canvasColor : "#ffffff";
+    const bleedPoints = bleed * mm, cellWidth = cardWidth + 2 * bleedPoints, cellHeight = cardHeight + 2 * bleedPoints;
+    const bleedRgb = rgb(parseInt(bleedColor.slice(1, 3), 16) / 255, parseInt(bleedColor.slice(3, 5), 16) / 255, parseInt(bleedColor.slice(5, 7), 16) / 255);
     const gutter = 8 * mm;
     // Both halves use the same grid, reflected about the physical sheet centre.
     const foldLayouts = [false, true].map(rotated => {
-      const tileWidth = rotated ? cardHeight : cardWidth, tileHeight = rotated ? cardWidth : cardHeight;
+      const tileWidth = rotated ? cellHeight : cellWidth, tileHeight = rotated ? cellWidth : cellHeight;
       const columns = Math.floor((pageSize[0] / 2 - margin - gutter / 2) / tileWidth);
       const rows = Math.floor((pageSize[1] - margin * 2) / tileHeight);
       const capacity = columns > 0 && rows > 0 && tileWidth > 0 && tileHeight > 0 ? columns * rows : 0;
@@ -106,7 +123,8 @@ const handlers = {
     // A sprite card used as a back is source material, never a printable card.
     selected = selected.filter((item) => spriteById.get(item.spriteId)?.backIndex !== item.index);
     const totalFaces = selected.length * (mode === "both" || mode === "gutter-fold" ? 2 : 1);
-    const columns = Math.max(1, Math.floor((pageSize[0] - margin * 2) / cardWidth)), rows = Math.max(1, Math.floor((pageSize[1] - margin * 2) / cardHeight)), cardsPerPage = columns * rows;
+    const columns = Math.floor((pageSize[0] - margin * 2) / cellWidth), rows = Math.floor((pageSize[1] - margin * 2) / cellHeight), cardsPerPage = columns * rows;
+    if (mode !== "gutter-fold" && (!Number.isFinite(cardsPerPage) || columns < 1 || rows < 1)) throw new Error("CARD_DOES_NOT_FIT");
     const totalPages = mode === "gutter-fold" ? Math.ceil(selected.length / foldLayout.capacity) : Math.ceil(selected.length / cardsPerPage) * (mode === "both" ? 2 : 1);
     if (totalPages) onProgress?.({ phase: "current", page: 1, total: totalPages });
     await Promise.all(sprites.map(async (sprite) => { images.set(sprite.id, await bitmapFor(sprite.source)); await Promise.all((sprite.detectedTiles || []).map(async (tile, index) => images.set(`${sprite.id}:${index}`, await bitmapFor(tile)))); }));
@@ -126,26 +144,28 @@ const handlers = {
       onProgress?.({ phase: "page", page: currentPage, total: totalPages, completed: currentPage });
     };
     const imageFor = (item, face) => {
-      if (face === "front") { const sprite = spriteById.get(item.spriteId); if (!sprite) return null; return sprite.detectedTiles?.[item.index] ? { bitmap: images.get(`${item.spriteId}:${item.index}`), columns: 1, rows: 1, index: 0 } : { bitmap: images.get(item.spriteId), columns: item.columns, rows: item.rows, index: item.index, detectedRects: sprite.detectedRects }; }
+      if (face === "front") { const sprite = spriteById.get(item.spriteId); if (!sprite) return null; return sprite.detectedTiles?.[item.index] ? { dpi: sprite.dpi, bitmap: images.get(`${item.spriteId}:${item.index}`), columns: 1, rows: 1, index: 0 } : { dpi: sprite.dpi, bitmap: images.get(item.spriteId), columns: item.columns, rows: item.rows, index: item.index, detectedRects: sprite.detectedRects }; }
       const back = backById.get(item.backId);
       if (!back) return null;
-      if (back.kind === "file") return { bitmap: images.get(back.id), columns: 1, rows: 1, index: 0 };
+      if (back.kind === "file") return { dpi: back.dpi, bitmap: images.get(back.id), columns: 1, rows: 1, index: 0 };
       const sprite = spriteById.get(back.spriteId);
       if (!sprite) return null;
-      const index = back.kind === "sprite-grid-card" ? sprite.backIndex : back.index; return sprite.detectedTiles?.[index] ? { bitmap: images.get(`${sprite.id}:${index}`), columns: 1, rows: 1, index: 0 } : { bitmap: images.get(sprite.id), columns: sprite.columns, rows: sprite.rows, index, detectedRects: sprite.detectedRects };
+      const index = back.kind === "sprite-grid-card" ? sprite.backIndex : back.index; return sprite.detectedTiles?.[index] ? { dpi: sprite.dpi, bitmap: images.get(`${sprite.id}:${index}`), columns: 1, rows: 1, index: 0 } : { dpi: sprite.dpi, bitmap: images.get(sprite.id), columns: sprite.columns, rows: sprite.rows, index, detectedRects: sprite.detectedRects };
     };
     const drawCard = async (page, item, face, x, y, rotated = false) => {
       const image = imageFor(item, face);
+      if (bleedPoints > 0) page.drawRectangle({ x, y, width: rotated ? cellHeight : cellWidth, height: rotated ? cellWidth : cellHeight, color: bleedRgb });
+      x += bleedPoints; y += bleedPoints;
       if (image) {
         const bounds = tileBounds(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
         const scale = face === "front" ? item.frontScale : item.backScale;
-        const key = JSON.stringify([bounds.x, bounds.y, bounds.width, bounds.height, scale]);
+        const key = JSON.stringify([bounds.x, bounds.y, bounds.width, bounds.height, scale, image.dpi, canvasColor]);
         let cached = embeddedImages.get(image.bitmap);
         if (!cached) { cached = new Map(); embeddedImages.set(image.bitmap, cached); }
         let png = cached.get(key);
         if (!png) {
           const tile = tileCanvas(image.bitmap, image.columns, image.rows, image.index, image.detectedRects);
-          png = await pdf.embedPng(await pngBytes(fitTile(tile, scale, cardWidth / cardHeight)));
+          png = await pdf.embedPng(await pngBytes(fitTile(tile, scale, cardWidth / cardHeight, width, height, image.dpi, canvasColor)));
           cached.set(key, png);
         }
         // When rotated, the tops face the gutter. After folding, both tops coincide.
@@ -165,17 +185,17 @@ const handlers = {
       for (let start = first; start < end;) {
         const page = pdf.addPage(pageSize), countOnPage = Math.min(cardsPerPage, end - start);
         onProgress?.({ phase: "current", page: pdf.getPageCount(), total: totalPages });
-        const originX = (pageSize[0] - columns * cardWidth) / 2, originY = (pageSize[1] + rows * cardHeight) / 2;
+        const originX = (pageSize[0] - columns * cellWidth) / 2, originY = (pageSize[1] + rows * cellHeight) / 2;
         const placements = Array.from({ length: countOnPage }, (_, slot) => ({
           column: face === "back" ? columns - 1 - (slot % columns) : slot % columns,
           row: Math.floor(slot / columns)
         }));
         for (let slot = 0; slot < countOnPage; slot++) {
           const item = selected[start + slot];
-          const { column, row } = placements[slot], x = originX + column * cardWidth, y = originY - (row + 1) * cardHeight;
+          const { column, row } = placements[slot], x = originX + column * cellWidth, y = originY - (row + 1) * cellHeight;
           await drawCard(page, item, face, x, y);
         }
-        drawCutGuides(page, placements, originX, originY, cardWidth, cardHeight);
+        drawCutGuides(page, placements, originX, originY, cellWidth, cellHeight, bleedPoints);
         await publishPage();
         start += countOnPage;
       }
@@ -197,8 +217,8 @@ const handlers = {
           fronts.push({ column, row });
           reverses.push({ column: backColumn, row });
         }
-        drawCutGuides(page, fronts, left, top, tileWidth, tileHeight);
-        drawCutGuides(page, reverses, right, top, tileWidth, tileHeight);
+        drawCutGuides(page, fronts, left, top, tileWidth, tileHeight, bleedPoints);
+        drawCutGuides(page, reverses, right, top, tileWidth, tileHeight, bleedPoints);
         page.drawLine({
           start: { x: foldX, y: margin }, end: { x: foldX, y: pageSize[1] - margin },
           color: rgb(.5, .5, .5), thickness: .5, dashArray: [3, 3]

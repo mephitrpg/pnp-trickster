@@ -1,3 +1,4 @@
+import { cropImageSize } from "../utils/crop-size.ts";
 import { useLocalization } from "../../../LocalizationProvider.tsx";
 import { CardPreviewMarkup } from "../utils/CardPreviewMarkup.tsx";
 import { LoadingCardMarkup } from "../utils/LoadingCardMarkup.tsx";
@@ -8,6 +9,7 @@ type Props = {
   sprite: CardPrinterController["entries"][number]["sprite"];
   index: number;
   id: string;
+  copyIndex: number;
   dragging: boolean;
   dropTarget: boolean;
   onOpenImage: (src: string, alt: string) => void;
@@ -17,20 +19,31 @@ type Props = {
   onDragEnd: (event: React.PointerEvent<HTMLButtonElement>) => void;
 };
 
-export function CardAreaItem({ controller, sprite, index, id, dragging, dropTarget, onOpenImage, onScrollGrid, onDragStart, onDragMove, onDragEnd }: Props) {
+export function CardAreaItem({ controller, sprite, index, id, copyIndex, dragging, dropTarget, onOpenImage, onScrollGrid, onDragStart, onDragMove, onDragEnd }: Props) {
   const { t } = useLocalization();
   const card = sprite.cards[index];
   if (sprite.isGridLoading || !card) {
     const progress = Number.isFinite(sprite.gridProgress) ? sprite.gridProgress! : null;
-    return (!controller.state.hideNotPrintable || sprite.backIndex !== index) && <LoadingCardMarkup key={id} isBack={sprite.backIndex === index} label={progress === null ? t.text("processing") : t.text("detecting").replace("{percent}", String(progress))} progress={progress} />;
+    return <LoadingCardMarkup key={id} isBack={sprite.backIndex === index} label={progress === null ? t.text("processing") : t.text("detecting").replace("{percent}", String(progress))} progress={progress} />;
   }
-  if (controller.state.hideNotPrintable && (!card.selected || card.isBack)) return null;
   const selectedBack = controller.state.backs.find((back) => back.id === card.backId);
   const frontUrl = controller.preview.tile(sprite, index);
   const backUrl = controller.preview.back(controller.state, selectedBack);
-  return <CardPreviewMarkup key={id} sprite={sprite} index={index} id={id} card={card} backs={controller.state.backs}
-    selectedBack={selectedBack} frontUrl={frontUrl} backUrl={backUrl} frontScale={card.frontScale} backScale={card.backScale} spriteName={controller.spriteName(sprite)} t={t.text} backDisplayName={controller.backName}
-    onSelect={(event) => controller.selectCard(id, event)} onPrint={() => controller.mutate(() => { card.selected = !card.selected; })}
+  const sizeFor = (source: typeof sprite, tileIndex: number) => {
+    const tile = source.detectedTiles?.[tileIndex]?.image;
+    const rect = source.detectedRects?.[tileIndex];
+    const width = tile?.naturalWidth || rect?.width || Math.floor(source.image.naturalWidth / source.columns);
+    const height = tile?.naturalHeight || rect?.height || Math.floor(source.image.naturalHeight / source.rows);
+    return cropImageSize(width, height, { x: source.printDpi, y: source.printDpi }, controller.state.width, controller.state.height);
+  };
+  const backSprite = controller.state.sprites.find((entry) => entry.id === selectedBack?.spriteId);
+  const backSize = selectedBack?.kind === "file" && selectedBack.image
+    ? cropImageSize(selectedBack.image.naturalWidth, selectedBack.image.naturalHeight, selectedBack.dpi, controller.state.width, controller.state.height)
+    : backSprite ? sizeFor(backSprite, selectedBack?.kind === "sprite-grid-card" ? backSprite.backIndex ?? 0 : selectedBack?.index ?? 0) : undefined;
+  return <CardPreviewMarkup key={id} sprite={sprite} index={index} id={id} copyIndex={copyIndex} card={card} backs={controller.state.backs}
+    canvasColor={controller.state.canvasColor} cardWidth={controller.state.width} cardHeight={controller.state.height} frontCropSize={sizeFor(sprite, index)} backCropSize={backSize} selectedBack={selectedBack} frontUrl={frontUrl} backUrl={backUrl} frontScale={card.frontScale} backScale={card.backScale} spriteName={controller.spriteName(sprite)} t={t.text} backDisplayName={controller.backName}
+    onSelect={(event) => controller.selectCard(id, event)}
+    onCopies={(value) => controller.setCardCopies(id, value)}
     onIsBack={(value) => void controller.updateAutomaticBack(sprite.id, value === "back" ? index : null)}
     onBack={(value) => controller.setCardBack(id, value || null)} onOpenImage={onOpenImage} onScrollGrid={() => onScrollGrid(sprite.id)}
     onFrontScale={(value) => controller.setCardScale(id, "front", value)}

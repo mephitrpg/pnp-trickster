@@ -8,6 +8,16 @@ export function CardsArea({ controller }: { controller: CardPrinterController })
   const drag = useRef<{ ids: string[]; target: string | null } | null>(null);
   const [dragIds, setDragIds] = useState<string[]>([]);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const visibleEntries = controller.entries.filter(({ sprite, index }) => {
+    if (!controller.state.hideNotPrintable) return true;
+    const card = sprite.cards[index];
+    return sprite.isGridLoading || !card ? sprite.backIndex !== index : card.selected && !card.isBack;
+  });
+  const visibleCopies = visibleEntries.flatMap((entry) => {
+    const card = entry.sprite.cards[entry.index];
+    const count = entry.sprite.isGridLoading || !card || card.isBack ? 1 : Math.max(1, card.copies);
+    return Array.from({ length: count }, (_, copyIndex) => ({ ...entry, copyIndex }));
+  });
   const open = (src: string, alt: string) => controller.setLightbox({ src, alt });
   const scrollGrid = (id: string) => {
     const element = document.querySelector<HTMLElement>(`[data-sprite-editor="${id}"]`);
@@ -32,12 +42,13 @@ export function CardsArea({ controller }: { controller: CardPrinterController })
   };
   return <section className="sprite-workflow-area" aria-label={t.text("cards")}>
     <div className="sprite-section-title cards-section-title"><div><h2>{t("cards")}</h2><p>{t("cardsHelp")}</p><p><strong>{t("cardsHelpSelection")}</strong></p><p>{t("cardsHelpOrder")}</p></div>
-      <div className="cards-section-actions">
+    </div>
+    <div className="cards-section-actions">
+      <span className="cards-visible-count" aria-live="polite">{t(visibleCopies.length === 1 ? "visibleCard" : "visibleCards", { count: visibleCopies.length })}</span>
         <label className="printable-filter"><input type="checkbox" checked={controller.state.hideNotPrintable} onChange={(event) => controller.mutate((s) => { s.hideNotPrintable = event.target.checked; })} /> <span>{t(controller.unprintable === 1 ? "hideUnprintableCard" : "hideUnprintableCards", { count: controller.unprintable })}</span></label>
         <button className="action-button secondary select-all-cards" type="button" disabled={!controller.selectable.length} aria-pressed={controller.allSelected} onClick={controller.selectAllCards}>{t(controller.allSelected ? "deselectAllCards" : "selectAllCards")}</button>
-      </div>
     </div>
-    <div className="cards-preview" style={{ "--card-aspect-ratio": `${controller.state.width} / ${controller.state.height}` } as React.CSSProperties}>{controller.entries.map(({ sprite, index, id }) => <CardAreaItem key={id} controller={controller} sprite={sprite} index={index} id={id}
+    <div className="cards-preview" style={{ "--card-aspect-ratio": `${controller.state.width} / ${controller.state.height}` } as React.CSSProperties}>{visibleCopies.map(({ sprite, index, id, copyIndex }) => <CardAreaItem key={`${id}:${copyIndex}`} controller={controller} sprite={sprite} index={index} id={id} copyIndex={copyIndex}
       onOpenImage={open} onScrollGrid={scrollGrid} dragging={dragIds.includes(id)} dropTarget={dropTarget === id} onDragMove={dragMove} onDragEnd={finishDrag}
       onDragStart={(event, cardId, card) => { if (event.button !== 0 || !card.backSelected || card.isBack) return; event.preventDefault(); const ids = controller.selectedTargets.some((entry) => entry.id === cardId) ? controller.selectedTargets.map((entry) => entry.id) : [cardId]; drag.current = { ids, target: null }; setDragIds(ids); event.currentTarget.setPointerCapture(event.pointerId); }} />)}</div>
   </section>;

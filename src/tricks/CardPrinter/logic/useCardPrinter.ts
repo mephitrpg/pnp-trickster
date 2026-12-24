@@ -121,7 +121,7 @@ export function useCardPrinter(t: Translator) {
         if (!mounted.current) { releaseImage(image); return; }
         const columns = Math.max(1, Math.min(12, Math.floor(grid?.columns || 1)));
         const rows = Math.max(1, Math.min(12, Math.floor(grid?.rows || 1)));
-        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
+        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, printDpi: 300, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
         stateRef.current.sprites.push(sprite);
         await initializeCards(stateRef.current, sprite, worker);
         await prepareSpritePreview(sprite);
@@ -134,8 +134,8 @@ export function useCardPrinter(t: Translator) {
     if (!images.length) return;
     await withWorkspaceLoading(async () => {
       for (const original of images) {
-        const source = await prepareImageFile(original);
-        const back: Back = { id: crypto.randomUUID(), kind: "file", name: "", fileName: original.name, source, image: await loadImage(source) };
+        const [source, dpi] = await Promise.all([prepareImageFile(original), imageDpi(original)]);
+        const back: Back = { id: crypto.randomUUID(), kind: "file", name: "", fileName: original.name, source, dpi, image: await loadImage(source) };
         if (!mounted.current) { releaseImage(back.image); return; }
         await preview.prepareBack(back);
         if (!mounted.current) { releaseImage(back.image); preview.clearBack(back.id); return; }
@@ -211,7 +211,7 @@ export function useCardPrinter(t: Translator) {
     setBusy(true); sprite.isGridLoading = true; sprite.gridProgress = 0; sprite.loadingStartedAt = Date.now(); publish(false);
     try {
       const detector = await detectionWorker;
-      const previous = sprite.cards.map(({ selected, backSelected, backId }) => ({ selected, backSelected, backId }));
+      const previous = sprite.cards.map(({ selected, backSelected, backId, copies }) => ({ selected, backSelected, backId, copies }));
       const { sources, regions } = await detector.detectAndStraighten(sprite.source, (progress) => { if (progress >= 100 || progress - (sprite.gridProgress || 0) >= 2) { sprite.gridProgress = progress; publish(false); } }, (requestId) => { sprite.detectRequestId = requestId; });
       sprite.detectRequestId = undefined;
       const tiles = await Promise.all(sources.map(async (source) => ({ source, image: await loadImage(source) })));
@@ -257,7 +257,7 @@ export function useCardPrinter(t: Translator) {
     preview.clearSprite(id);
     await recalculate(sprite);
     const availableBacks = new Set(stateRef.current.backs.map((back) => back.id));
-    previous.forEach((card, index) => { if (card && sprite.cards[index]) Object.assign(sprite.cards[index], { selected: card.selected, backSelected: card.backSelected, backId: availableBacks.has(card.backId) ? card.backId : null, frontScale: card.frontScale, backScale: card.backScale }); });
+    previous.forEach((card, index) => { if (card && sprite.cards[index]) Object.assign(sprite.cards[index], { selected: card.selected, backSelected: card.backSelected, backId: availableBacks.has(card.backId) ? card.backId : null, frontScale: card.frontScale, backScale: card.backScale, copies: card.copies }); });
     oldTiles?.forEach((tile) => releaseImage(tile.image));
     publish();
   }
@@ -301,6 +301,18 @@ export function useCardPrinter(t: Translator) {
       (targets.length ? targets : own ? [own] : []).forEach(({ sprite, index }) => { sprite.cards[index].backId = backId; });
     });
   }
+  function setCardCopies(id: string, copies: number) {
+    mutate((s) => {
+      const targets = selectedBackTargets();
+      const own = orderedCards(s).find((entry) => entry.id === id);
+      if (own && !targets.some((entry) => entry.id === id)) targets.push(own);
+      targets.forEach(({ sprite, index }) => {
+        const card = sprite.cards[index];
+        card.copies = Math.max(0, Math.min(999, Math.round(copies)));
+        card.selected = card.copies > 0;
+      });
+    });
+  }
   function setCardScale(id: string, side: "front" | "back", scale: CardScale) {
     mutate((s) => {
       const targets = selectedBackTargets();
@@ -325,10 +337,10 @@ export function useCardPrinter(t: Translator) {
     setBusy(true);
     try {
       const createPdf = async (onProgress?: (progress: PdfGenerationProgress) => void, onPage?: (bytes: Uint8Array) => void, signal?: AbortSignal) => (await spriteWorker).createPdf({
-        sprites: current.sprites.filter((sprite) => sprite?.id && sprite.source).map(({ id, source, columns, rows, backIndex, detectedRects, detectedTiles }) => ({ id, source, columns, rows, backIndex, detectedRects, detectedTiles: detectedTiles?.filter((tile) => tile?.source).map((tile) => tile.source) })),
-        backs: current.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, kind, spriteId, index, source }) => ({ id, kind, spriteId, index, source })),
-        selected: selected.map(({ sprite, index }) => ({ spriteId: sprite.id, columns: sprite.columns, rows: sprite.rows, index, backId: sprite.cards[index].backId, frontScale: sprite.cards[index].frontScale, backScale: sprite.cards[index].backScale })),
-        mode: current.mode, pageFormat: current.pageFormat, orientation: current.orientation, width: current.width, height: current.height
+        sprites: current.sprites.filter((sprite) => sprite?.id && sprite.source).map(({ id, source, printDpi, columns, rows, backIndex, detectedRects, detectedTiles }) => ({ id, source, dpi: { x: printDpi, y: printDpi }, columns, rows, backIndex, detectedRects, detectedTiles: detectedTiles?.filter((tile) => tile?.source).map((tile) => tile.source) })),
+        backs: current.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, kind, spriteId, index, source, dpi }) => ({ id, kind, spriteId, index, source, dpi })),
+        selected: selected.flatMap(({ sprite, index }) => Array.from({ length: sprite.cards[index].copies }, () => ({ spriteId: sprite.id, columns: sprite.columns, rows: sprite.rows, index, backId: sprite.cards[index].backId, frontScale: sprite.cards[index].frontScale, backScale: sprite.cards[index].backScale }))),
+        mode: current.mode, pageFormat: current.pageFormat, orientation: current.orientation, width: current.width, height: current.height, bleed: current.bleed, bleedColor: current.bleedColor, canvasColor: current.canvasColor
       }, onProgress, onPage, signal) as Promise<Uint8Array>;
       if (typeof window.showPdfPreview === "function") await window.showPdfPreview(createPdf, t("cardsPdfFilename"));
       else {
@@ -339,7 +351,7 @@ export function useCardPrinter(t: Translator) {
       }
     } catch (error) {
       console.error("Unable to create PDF", error);
-      window.alert(t(error instanceof Error && error.message === "GUTTER_FOLD_DOES_NOT_FIT" ? "gutterFoldDoesNotFit" : "pdfCreateError"));
+      window.alert(t(error instanceof Error && error.message === "GUTTER_FOLD_DOES_NOT_FIT" ? "gutterFoldDoesNotFit" : error instanceof Error && error.message === "CARD_DOES_NOT_FIT" ? "cardDoesNotFit" : "pdfCreateError"));
     }
     finally { setBusy(false); }
   }
@@ -355,7 +367,7 @@ export function useCardPrinter(t: Translator) {
     state, entries, selected, selectable, allSelected, selectedTargets, unprintable, busy, preview,
     spriteName, backName, addSprites, addBacks, removeSprite, removeBack, updateGrid, updateGridType,
     updateAutomaticBack, detect, cancelDetection, saveDetectionAreas, selectCard, selectAllCards,
-    selectGrid, applyBack, setCardBack, setCardScale, reorderCards, download, reset,
+    selectGrid, applyBack, setCardBack, setCardCopies, setCardScale, reorderCards, download, reset,
     editingSpriteId, setEditingSpriteId, lightbox, setLightbox,
     mutate, publish,
   };

@@ -1,12 +1,13 @@
 import { readImageDpi } from "../utils/image-dpi.ts";
 
-export type CardScale = "stretch" | "cover" | "contain";
-export type Card = { selected: boolean; backSelected: boolean; isBack: boolean; backId: string | null; frontScale: CardScale; backScale: CardScale };
-export const cardScale = (value: unknown): CardScale => value === "cover" || value === "contain" ? value : "stretch";
+export type CardScale = "stretch" | "cover" | "contain" | "crop";
+export type Card = { copies: number; selected: boolean; backSelected: boolean; isBack: boolean; backId: string | null; frontScale: CardScale; backScale: CardScale };
+export const cardCopies = (value: unknown): number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 999 ? value : 1;
+export const cardScale = (value: unknown): CardScale => value === "cover" || value === "contain" || value === "crop" ? value : "stretch";
 export type Region = { corners: Array<{ x: number; y: number }> };
 export type Sprite = {
   id: string; name: string; fileName: string; source: Blob; image: HTMLImageElement;
-  dpi: { x: number; y: number } | null; gridNumber: number; gridType: "sprite" | "detect";
+  dpi: { x: number; y: number } | null; printDpi: number; gridNumber: number; gridType: "sprite" | "detect";
   columns: number; rows: number; manualGrid: { columns: number; rows: number };
   detectedRects: any[] | null; detectedRegions: Region[] | null;
   detectedTiles: Array<{ source: Blob; image: HTMLImageElement }> | null;
@@ -15,13 +16,13 @@ export type Sprite = {
 };
 export type Back = {
   id: string; kind: "file" | "sprite" | "sprite-grid-card" | "sprite-last-card"; name: string;
-  fileName?: string; source?: Blob; image?: HTMLImageElement; spriteId?: string;
+  fileName?: string; source?: Blob; image?: HTMLImageElement; dpi?: { x: number; y: number } | null; spriteId?: string;
   index?: number; cardBack?: boolean; customName?: boolean; backNumber?: number;
 };
 export type PrinterState = {
   sprites: Sprite[]; backs: Back[]; cardOrder: string[];
   mode: "front" | "back" | "both" | "gutter-fold"; pageFormat: string;
-  orientation: "portrait" | "landscape"; width: number; height: number;
+  orientation: "portrait" | "landscape"; width: number; height: number; bleed: number; bleedColor: string; canvasColor: string;
   hideNotPrintable: boolean; view: "two-columns" | "single-column";
   selectionAnchorId: string | null;
 };
@@ -29,7 +30,7 @@ export type PrinterState = {
 export const PAGE_FORMATS = ["4A0", "2A0", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "RA0", "RA1", "RA2", "RA3", "RA4", "SRA0", "SRA1", "SRA2", "SRA3", "SRA4", "Executive", "Folio", "Legal", "Letter", "Tabloid"];
 export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/tiff,.tif,.tiff,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif";
 const SPRITE_STORE = "pnp-trickster-sprites";
-export const initialState = (): PrinterState => ({ sprites: [], backs: [], cardOrder: [], mode: "both", pageFormat: "A4", orientation: "portrait", width: 63, height: 88, hideNotPrintable: true, view: "two-columns", selectionAnchorId: null });
+export const initialState = (): PrinterState => ({ sprites: [], backs: [], cardOrder: [], mode: "both", pageFormat: "A4", orientation: "portrait", width: 63, height: 88, bleed: 0, bleedColor: "#000000", canvasColor: "#ffffff", hideNotPrintable: true, view: "two-columns", selectionAnchorId: null });
 
 export function validImageFiles(files: FileList | File[] | null): File[] {
   return Array.from(files || []).filter((file) => file.type.startsWith("image/") || /\.(?:png|jpe?g|webp|gif|bmp|avif|tiff?)$/i.test(file.name));
@@ -67,14 +68,14 @@ export async function saveState(state: PrinterState) {
     const transaction = db.transaction("state", "readwrite");
     transaction.objectStore("state").put({
       mode: state.mode, orientation: state.orientation, pageFormat: state.pageFormat,
-      width: state.width, height: state.height, hideNotPrintable: state.hideNotPrintable,
+      width: state.width, height: state.height, bleed: state.bleed, bleedColor: state.bleedColor, canvasColor: state.canvasColor, hideNotPrintable: state.hideNotPrintable,
       view: state.view, cardOrder: state.cardOrder,
-      sprites: state.sprites.map(({ id, name, fileName, source, dpi, gridNumber, gridType, columns, rows, manualGrid, detectedRects, detectedRegions, detectedTiles, backIndex, backFollowsLast, cards }) => ({
-        id, name, fileName, source, dpi, gridNumber, gridType, columns, rows, manualGrid,
+      sprites: state.sprites.map(({ id, name, fileName, source, dpi, printDpi, gridNumber, gridType, columns, rows, manualGrid, detectedRects, detectedRegions, detectedTiles, backIndex, backFollowsLast, cards }) => ({
+        id, name, fileName, source, dpi, printDpi, gridNumber, gridType, columns, rows, manualGrid,
         detectedRects, detectedRegions, detectedTiles: detectedTiles?.map((tile) => tile.source),
         backIndex, backFollowsLast, cards: cards.map(({ backSelected, ...card }) => card)
       })),
-      backs: state.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, name, fileName, kind, spriteId, index, source, cardBack, customName, backNumber }) => ({ id, name, fileName, kind, spriteId, index, source, cardBack, customName, backNumber }))
+      backs: state.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, name, fileName, kind, spriteId, index, source, dpi, cardBack, customName, backNumber }) => ({ id, name, fileName, kind, spriteId, index, source, dpi, cardBack, customName, backNumber }))
     }, "current");
     await new Promise<void>((resolve, reject) => { transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error); });
   } finally { db.close(); }
@@ -137,12 +138,15 @@ export async function initializeCards(state: PrinterState, sprite: Sprite, worke
   let selected: boolean[];
   try { selected = await worker.initialSelection(sprite.source, sprite.columns, sprite.rows, sprite.backIndex, sprite.detectedRects, sprite.detectedTiles?.map((tile) => tile.source)) as boolean[]; }
   catch (error) { console.warn("Unable to determine printable sprite cards", error); selected = Array.from({ length: sprite.columns * sprite.rows }, (_, index) => index !== sprite.backIndex); }
-  sprite.cards = selected.map((value, index) => ({ selected: value, backSelected: false, isBack: index === sprite.backIndex, backId: state.backs.some((back) => back.id === previous[index]?.backId) ? previous[index].backId : backId, frontScale: cardScale(previous[index]?.frontScale), backScale: cardScale(previous[index]?.backScale) }));
+  sprite.cards = selected.map((value, index) => ({ copies: value ? Math.max(1, cardCopies(previous[index]?.copies)) : 0, selected: value, backSelected: false, isBack: index === sprite.backIndex, backId: state.backs.some((back) => back.id === previous[index]?.backId) ? previous[index].backId : backId, frontScale: cardScale(previous[index]?.frontScale), backScale: cardScale(previous[index]?.backScale) }));
 }
 export async function restoreState(saved: any, worker: typeof import("../workers/sprite-worker-client.ts")): Promise<PrinterState> {
   const state = initialState();
   if (!saved) return state;
   state.hideNotPrintable = saved.hideNotPrintable !== false;
+  state.bleed = typeof saved.bleed === "number" && Number.isFinite(saved.bleed) ? Math.min(20, Math.max(0, saved.bleed)) : 0;
+  state.bleedColor = /^#[0-9a-f]{6}$/i.test(saved.bleedColor) ? saved.bleedColor : "#000000";
+  state.canvasColor = /^#[0-9a-f]{6}$/i.test(saved.canvasColor) ? saved.canvasColor : "#ffffff";
   if (!saved.sprites?.length) return state;
   state.mode = ["front", "back", "both", "gutter-fold"].includes(saved.mode) ? saved.mode : "both";
   state.pageFormat = PAGE_FORMATS.includes(saved.pageFormat) ? saved.pageFormat : "A4";
@@ -152,14 +156,15 @@ export async function restoreState(saved: any, worker: typeof import("../workers
   state.cardOrder = Array.isArray(saved.cardOrder) ? saved.cardOrder.filter((id: unknown) => typeof id === "string") : [];
   state.sprites = await Promise.all(saved.sprites.map(async (sprite: any) => ({
     ...sprite, dpi: sprite.dpi || await imageDpi(sprite.source),
+    printDpi: Number.isFinite(sprite.printDpi) && sprite.printDpi > 0 ? sprite.printDpi : 300,
     gridType: sprite.gridType === "detect" ? "detect" : "sprite",
     manualGrid: sprite.manualGrid || { columns: sprite.columns, rows: sprite.rows },
     detectedRects: Array.isArray(sprite.detectedRects) ? sprite.detectedRects : null,
     detectedTiles: sprite.gridType === "detect" ? await Promise.all((sprite.detectedTiles || []).map(async (source: Blob) => ({ source, image: await loadImage(source) }))) : null,
-    cards: Array.isArray(sprite.cards) ? sprite.cards.map((card: Card | null) => card ? { ...card, backSelected: false, backId: typeof card.backId === "string" ? card.backId : null, frontScale: cardScale(card.frontScale ?? sprite.scale), backScale: cardScale(card.backScale) } : null) : [],
+    cards: Array.isArray(sprite.cards) ? sprite.cards.map((card: Card | null) => card ? { ...card, copies: card.selected ? Math.max(1, cardCopies(card.copies)) : 0, backSelected: false, backId: typeof card.backId === "string" ? card.backId : null, frontScale: cardScale(card.frontScale ?? sprite.scale), backScale: cardScale(card.backScale) } : null) : [],
     image: await loadImage(sprite.source)
   })));
-  state.backs = await Promise.all((Array.isArray(saved.backs) ? saved.backs : []).filter((back: any) => back && typeof back.kind === "string").map(async (back: any) => back.kind === "file" ? { ...back, image: await loadImage(back.source) } : back));
+  state.backs = await Promise.all((Array.isArray(saved.backs) ? saved.backs : []).filter((back: any) => back && typeof back.kind === "string").map(async (back: any) => back.kind === "file" ? { ...back, dpi: back.dpi || await imageDpi(back.source), image: await loadImage(back.source) } : back));
   state.backs.forEach((back) => {
     if (!back.customName) back.name = "";
     const sprite = state.sprites.find((entry) => entry.id === back.spriteId);
@@ -175,7 +180,7 @@ export async function restoreState(saved: any, worker: typeof import("../workers
     if (!Array.isArray(sprite.cards) || sprite.cards.length !== sprite.rows * sprite.columns || sprite.cards.some((card) => !card)) await initializeCards(state, sprite, worker);
     else {
       ensureAutomaticBack(state, sprite);
-      sprite.cards.forEach((card, index) => { card.isBack = sprite.backIndex !== null && index === sprite.backIndex; if (card.isBack) { card.selected = false; card.backSelected = false; } });
+      sprite.cards.forEach((card, index) => { card.isBack = sprite.backIndex !== null && index === sprite.backIndex; if (card.isBack) { card.selected = false; card.copies = 0; card.backSelected = false; } });
     }
   }
   numberItems(state);

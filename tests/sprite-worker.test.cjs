@@ -3,10 +3,11 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
-const { compileTypeScript } = require("./load-typescript.cjs");
-let PDFDocument, PDFDict, PDFName, decodePDFRawStream, degrees, rgb;
+const { compileTypeScript, importTypeScript } = require("./load-typescript.cjs");
+let PDFDocument, PDFDict, PDFName, decodePDFRawStream, degrees, rgb, cropImageSize;
 
 test.before(async () => {
+  ({ cropImageSize } = await importTypeScript("../src/tricks/CardPrinter/utils/crop-size.ts"));
   const library = readFileSync(path.join(__dirname, "../vendor/pdf-lib.esm.min.js"));
   ({ PDFDocument, PDFDict, PDFName, decodePDFRawStream, degrees, rgb } = await import(`data:text/javascript;base64,${library.toString("base64")}`));
 });
@@ -14,7 +15,7 @@ test.before(async () => {
 const workerPath = path.join(__dirname, "../src/tricks/CardPrinter/workers/sprite-worker.ts");
 // Run the actual worker handler with the vendored pdf-lib library. Only the
 // browser image APIs are replaced; PDF encoding and parsing remain real.
-const workerSource = compileTypeScript(readFileSync(workerPath, "utf8")).replace(/^import .*\r?\n/, "\n");
+const workerSource = compileTypeScript(readFileSync(workerPath, "utf8")).replace(/^import .*\r?\n/gm, "\n");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aoyoAAAAASUVORK5CYII=", "base64");
 
 function makeWorker() {
@@ -22,6 +23,7 @@ function makeWorker() {
   let response;
   const drawCalls = [];
   const bitmaps = [];
+  const fills = [];
   class OffscreenCanvas {
     constructor(width, height) {
       this.width = width;
@@ -29,7 +31,7 @@ function makeWorker() {
     }
     getContext() {
       return {
-        fillRect() {},
+        fillRect() { fills.push(this.fillStyle); },
         drawImage(bitmap, x, y, width, height) {
           if (bitmap.name) drawCalls.push({ source: bitmap.name, x, y, width, height });
         }
@@ -40,8 +42,8 @@ function makeWorker() {
     }
   }
   // Compile in this realm so pdf-lib's instanceof checks see native arrays.
-  vm.compileFunction(workerSource, ["PDFDocument", "degrees", "rgb", "OffscreenCanvas", "createImageBitmap", "self"], { filename: workerPath })(
-    PDFDocument, degrees, rgb, OffscreenCanvas,
+  vm.compileFunction(workerSource, ["PDFDocument", "degrees", "rgb", "cropImageSize", "OffscreenCanvas", "createImageBitmap", "self"], { filename: workerPath })(
+    PDFDocument, degrees, rgb, cropImageSize, OffscreenCanvas,
     async (source) => {
       assert.ok(source, "Image decoding requires a source");
       const bitmap = { ...source, closed: false, close() { this.closed = true; } };
@@ -57,7 +59,7 @@ function makeWorker() {
     }
   );
   return {
-    drawCalls, bitmaps,
+    drawCalls, bitmaps, fills,
     async send(type, payload) {
       response = undefined;
       await messageHandler({ data: { id: 1, type, payload } });
@@ -280,4 +282,66 @@ test("gutter fold rejects an oversized pair before decoding images", async () =>
   assert.equal(response.error, "GUTTER_FOLD_DOES_NOT_FIT");
   assert.equal(response.result, undefined);
   assert.equal(worker.bitmaps.length, 0);
+});
+
+
+test("bleed adds colored space outside trim boxes and keeps duplex aligned", async () => {
+  const worker = makeWorker();
+  const payload = payloadFor("back", [{ id: "back", kind: "file", source: { name: "back", width: 4, height: 2 } }]);
+  Object.assign(payload, { bleed: 3, bleedColor: "#ff0000" });
+  payload.selected.push({ ...payload.selected[0] });
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, undefined, response.error);
+  const [front, back] = (await PDFDocument.load(response.result)).getPages();
+  const fronts = imagePlacements(front), backs = imagePlacements(back), mm = 72 / 25.4;
+  assert.equal(fronts.length, 2);
+  assert.equal(backs.length, 2);
+  near(fronts[0][0], 63 * mm);
+  near(fronts[1][4] - fronts[0][4], 69 * mm);
+  for (let i = 0; i < 2; i++) {
+    near(fronts[i][4] + backs[i][4] + 63 * mm, front.getWidth());
+    near(fronts[i][5], backs[i][5]);
+  }
+  const content = pageContents(front);
+  assert.match(content, /1 0 0 rg/, "Bleed uses the chosen color");
+  const lines = [...content.matchAll(/([\d.eE+-]+) ([\d.eE+-]+) m\s+([\d.eE+-]+) ([\d.eE+-]+) l/g)];
+  for (const x of [fronts[0][4], fronts[0][4] + 63 * mm, fronts[1][4], fronts[1][4] + 63 * mm]) {
+    assert.ok(lines.some(line => Math.abs(Number(line[1]) - x) < .00001 && Math.abs(Number(line[3]) - x) < .00001), `trim mark at ${x}`);
+  }
+});
+
+test("canvas uses its selected background color", async () => {
+  const worker = makeWorker(), payload = payloadFor();
+  payload.mode = "front";
+  payload.selected[0].frontScale = "crop";
+  payload.canvasColor = "#123456";
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, undefined, response.error);
+  assert.ok(worker.fills.includes("#123456"));
+});
+
+test("bleed that makes a card too large is rejected before decoding", async () => {
+  const worker = makeWorker(), payload = payloadFor();
+  Object.assign(payload, { mode: "front", width: 190, height: 200, bleed: 10 });
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, "CARD_DOES_NOT_FIT");
+  assert.equal(worker.bitmaps.length, 0);
+});
+
+
+test("gutter-fold bleed preserves mirrored trim boxes when cards rotate", async () => {
+  const worker = makeWorker(), payload = foldPayload(2, { bleed: 3 });
+  const response = await worker.send("create-pdf", payload);
+  assert.equal(response.error, undefined, response.error);
+  const [page] = (await PDFDocument.load(response.result)).getPages();
+  const images = imagePlacements(page), mm = 72 / 25.4;
+  for (let i = 0; i < images.length; i += 2) {
+    const front = images[i], back = images[i + 1];
+    near(Math.hypot(front[0], front[1]), 63 * mm);
+    near(Math.hypot(front[2], front[3]), 88 * mm);
+    for (const y of [0, 1]) {
+      near(front[0] / 2 + front[2] * y + front[4] + back[0] / 2 + back[2] * y + back[4], page.getWidth());
+      near(front[1] / 2 + front[3] * y + front[5], back[1] / 2 + back[3] * y + back[5]);
+    }
+  }
 });
