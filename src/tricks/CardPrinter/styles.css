@@ -3,7 +3,7 @@
 .gutter-fold-help { margin: 12px 0 0; color: #b9c1d7; font-size: 12px; line-height: 1.6; }
 /* Let the sprite workspace use the entire content area instead of leaving the
    shared dark workspace gutter around its panel. */
-.workspace:has(.sprites-page) { padding: 0; }
+.workspace:has(> div:not([hidden]) > .sprites-page) { padding: 0; }
 .sprites-page .sprites-panel { height: 100dvh; min-height: 100dvh; padding: 18px clamp(18px, 4vw, 38px) 0; border-radius: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 
 .detection-editor { width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 22px; border: 1px solid #645c91; border-radius: 14px; background: #171c30; color: #e9ecf7; overflow: auto; }
@@ -168,10 +168,10 @@
 .apply-back:disabled { cursor: not-allowed; }
 
 /* Keep scrolling inside the card printer instead of extending the page. */
-html:has(.sprites-page) { height: 100%; overflow: hidden; }
-body:has(.sprites-page) { height: 100dvh; min-height: 0; overflow: hidden; }
-.shell:has(.sprites-page) { height: 100dvh; min-height: 0; overflow: hidden; }
-.workspace:has(.sprites-page) { min-height: 0; }
+html:has(.workspace > div:not([hidden]) > .sprites-page) { height: 100%; overflow: hidden; }
+body:has(.workspace > div:not([hidden]) > .sprites-page) { height: 100dvh; min-height: 0; overflow: hidden; }
+.shell:has(.workspace > div:not([hidden]) > .sprites-page) { height: 100dvh; min-height: 0; overflow: hidden; }
+.workspace:has(> div:not([hidden]) > .sprites-page) { min-height: 0; }
 
 /* Match the board generator's column spacing. */
 .sprites-page .sprites-panel { padding: 0; }
@@ -188,8 +188,8 @@ body:has(.sprites-page) { height: 100dvh; min-height: 0; overflow: hidden; }
 }
 
 @media (max-width: 680px) {
-  .shell:has(.sprites-page) { grid-template-rows: auto minmax(0, 1fr); }
-  .workspace:has(.sprites-page) { overflow-y: auto; }
+  .shell:has(.workspace > div:not([hidden]) > .sprites-page) { grid-template-rows: auto minmax(0, 1fr); }
+  .workspace:has(> div:not([hidden]) > .sprites-page) { overflow-y: auto; }
   .sprites-page .sprites-panel { height: auto; min-height: 0; overflow: visible; }
 }
 
