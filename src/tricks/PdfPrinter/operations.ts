@@ -1,5 +1,5 @@
 import { PDFDocument, degrees, rgb } from "../../../vendor/pdf-lib.esm.min.js";
-import { bookletOrder, DEFAULT_BOOKLET, DEFAULT_SPLIT, getBookletLayout, getCropMarks, getLogicalPages, MM_TO_PT, type BookletOptions, type SourcePage, type SplitOptions } from "./model.ts";
+import { bookletOrder, DEFAULT_BOOKLET, DEFAULT_SPLIT, getBookletLayout, getCropMarks, getOriginalCropMarks, getOriginalPageLayout, getLogicalPages, MM_TO_PT, type BookletOptions, type SourcePage, type SplitOptions } from "./model.ts";
 
 type PdfFile = { arrayBuffer: () => Promise<ArrayBuffer> };
 
@@ -63,7 +63,7 @@ export async function splitPages(file: PdfFile, options: SplitOptions = { ...DEF
 
 export const splitPagesInHalf = splitPages;
 
-export async function createBooklet(file: PdfFile, options: BookletOptions = DEFAULT_BOOKLET, split: SplitOptions = DEFAULT_SPLIT) {
+export async function createBooklet(file: PdfFile, options: BookletOptions = DEFAULT_BOOKLET, split: SplitOptions = DEFAULT_SPLIT, preserveOriginalAspect = false) {
   const layout = getBookletLayout(options);
   const source = await normalizeSource(file);
   const output = await PDFDocument.create();
@@ -71,17 +71,18 @@ export async function createBooklet(file: PdfFile, options: BookletOptions = DEF
   const logical = getLogicalPages(pages.map(page => page.getSize()), split);
   for (const pair of bookletOrder(logical.length)) {
     const sheet = output.addPage([layout.sheetWidth * MM_TO_PT, layout.sheetHeight * MM_TO_PT]);
+    const pageLayouts = pair.map((index, slot) => getOriginalPageLayout(layout, index === null ? null : logical[index], slot));
     for (const [slot, index] of pair.entries()) {
       if (index === null) continue;
       const page = logical[index];
       const embedded = await output.embedPage(pages[page.sourceIndex], page.bounds);
+      const bounds = preserveOriginalAspect ? pageLayouts[slot] : { x: layout.x + slot * layout.pageWidth, y: layout.y, width: layout.pageWidth, height: layout.pageHeight };
       sheet.drawPage(embedded, {
-        x: (layout.x + slot * layout.pageWidth) * MM_TO_PT,
-        y: layout.y * MM_TO_PT,
-        width: layout.pageWidth * MM_TO_PT, height: layout.pageHeight * MM_TO_PT
+        x: bounds.x * MM_TO_PT, y: bounds.y * MM_TO_PT,
+        width: bounds.width * MM_TO_PT, height: bounds.height * MM_TO_PT
       });
     }
-    if (options.cropMarks) for (const line of getCropMarks(layout)) sheet.drawLine({
+    if (options.cropMarks) for (const line of (preserveOriginalAspect ? getOriginalCropMarks(pageLayouts) : getCropMarks(layout))) sheet.drawLine({
       start: { x: line.x1 * MM_TO_PT, y: line.y1 * MM_TO_PT },
       end: { x: line.x2 * MM_TO_PT, y: line.y2 * MM_TO_PT },
       thickness: 0.4, color: rgb(0, 0, 0)

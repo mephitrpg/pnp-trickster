@@ -220,3 +220,31 @@ export function getCropMarks(layout: ReturnType<typeof getBookletLayout>) {
   }
   return lines;
 }
+
+/** Fit a source page against the fold, keeping its own proportions. */
+export function getOriginalPageLayout(layout: ReturnType<typeof getBookletLayout>, page: SourcePage | null, slot: number) {
+  const scale = page ? Math.min(layout.pageWidth / page.width, layout.pageHeight / page.height) : 1;
+  const width = page ? page.width * scale : layout.pageWidth;
+  const height = page ? page.height * scale : layout.pageHeight;
+  return { x: layout.x + layout.pageWidth + (slot === 0 ? -width : 0), y: layout.y + (layout.pageHeight - height) / 2, width, height };
+}
+
+/** Crop marks follow each page's outer edge and its top and bottom at the fold. */
+export function getOriginalCropMarks(pages: ReturnType<typeof getOriginalPageLayout>[]) {
+  const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  const add = (x1: number, y1: number, x2: number, y2: number) => {
+    if (!lines.some(line => Math.abs(line.x1 - x1) < 0.000001 && Math.abs(line.y1 - y1) < 0.000001 && Math.abs(line.x2 - x2) < 0.000001 && Math.abs(line.y2 - y2) < 0.000001)) lines.push({ x1, y1, x2, y2 });
+  };
+  pages.forEach(({ x, y, width, height }, slot) => {
+    for (const edge of [x, x + width]) {
+      add(edge, y - 4, edge, y - 1);
+      add(edge, y + height + 1, edge, y + height + 4);
+    }
+    const outer = slot === 0 ? x : x + width;
+    for (const edge of [y, y + height]) {
+      if (slot === 0) add(outer - 4, edge, outer - 1, edge);
+      else add(outer + 1, edge, outer + 4, edge);
+    }
+  });
+  return lines;
+}

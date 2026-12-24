@@ -194,6 +194,47 @@ test("booklet stretches every source shape to the exact finished dimensions with
   }
 });
 
+test("booklet preserves each cropped page aspect and aligns it to the fold", async () => {
+  const { PDFDocument, PDFName, decodePDFRawStream } = await pdfLib;
+  const { createBooklet } = await operations;
+  const { DEFAULT_BOOKLET, DEFAULT_SPLIT, MM_TO_PT, getBookletLayout } = await model;
+  const source = await PDFDocument.create();
+  source.addPage([300, 200]);
+  const options = { ...DEFAULT_BOOKLET, pageWidth: 63, pageHeight: 88 };
+  const split = { ...DEFAULT_SPLIT, mode: "vertical", position: 30 };
+  const result = await PDFDocument.load(await createBooklet(asFile(await source.save()), options, split, true));
+  const layout = getBookletLayout(options);
+  const expectedAspects = [90 / 200, 210 / 200];
+  for (const [side, page] of result.getPages().entries()) {
+    const content = page.node.Contents().asArray().map(ref => Buffer.from(decodePDFRawStream(result.context.lookup(ref)).decode()).toString()).join("\n");
+    const draws = [...content.matchAll(/q\s*1 0 0 1 ([\d.eE+-]+) ([\d.eE+-]+) cm\s*1 0 0 1 0 0 cm\s*([\d.eE+-]+) 0 0 ([\d.eE+-]+) 0 0 cm\s*1 0 0 1 0 0 cm\s*\/([^\s]+) Do/g)];
+    assert.equal(draws.length, 1);
+    const draw = draws[0];
+    const forms = page.node.lookup(PDFName.of("Resources")).lookup(PDFName.of("XObject"));
+    const bounds = forms.lookup(PDFName.of(draw[5])).dict.lookup(PDFName.of("BBox")).asArray().map(n => n.asNumber());
+    const width = (bounds[2] - bounds[0]) * Number(draw[3]);
+    const height = (bounds[3] - bounds[1]) * Number(draw[4]);
+    near(width / height, expectedAspects[side]);
+    near(Number(draw[1]) + (side === 0 ? 0 : width), (layout.x + layout.pageWidth) * MM_TO_PT);
+    near(Number(draw[2]) + height / 2, (layout.y + layout.pageHeight / 2) * MM_TO_PT);
+    assert.ok(width <= layout.pageWidth * MM_TO_PT + 0.001 && height <= layout.pageHeight * MM_TO_PT + 0.001);
+  }
+});
+
+test("original proportion crop marks follow both page edges and the fold", async () => {
+  const { getOriginalPageLayout, getOriginalCropMarks } = await model;
+  const layout = { x: 10, y: 10, pageWidth: 80, pageHeight: 100, sheetWidth: 180, sheetHeight: 120 };
+  const pages = [getOriginalPageLayout(layout, { width: 1, height: 2 }, 0), getOriginalPageLayout(layout, { width: 2, height: 1 }, 1)];
+  const marks = getOriginalCropMarks(pages);
+  assert.deepEqual(pages, [{ x: 40, y: 10, width: 50, height: 100 }, { x: 90, y: 40, width: 80, height: 40 }]);
+  for (const [x, y] of [[40, 10], [40, 110], [90, 10], [90, 110], [90, 40], [90, 80], [170, 40], [170, 80]]) {
+    assert.ok(marks.some(line => line.x1 === x && line.x2 === x && (line.y1 === y + 1 || line.y2 === y - 1)), `vertical mark at ${x}, ${y}`);
+  }
+  for (const [x, y] of [[40, 10], [40, 110], [170, 40], [170, 80]]) {
+    assert.ok(marks.some(line => line.y1 === y && line.y2 === y && (line.x1 === x + 1 || line.x2 === x - 1)), `horizontal mark at ${x}, ${y}`);
+  }
+});
+
 test("booklet stretches square content and draws crop marks outside finished pages", async () => {
   const { PDFDocument, decodePDFRawStream } = await pdfLib;
   const { createBooklet } = await operations;
