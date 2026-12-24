@@ -8,7 +8,7 @@ const file = (bytes) => ({ arrayBuffer: async () => bytes.buffer.slice(bytes.byt
 
 test("reads EXIF DPI from the supplied JPEG", async () => {
   const { readImageDpi } = await importTypeScript("../src/tricks/CardPrinter/utils/image-dpi.ts");
-  const bytes = readFileSync(path.join(__dirname, "../mocks/dpidpidpidpidpi.jpg"));
+  const bytes = readFileSync(path.join(__dirname, "../mocks/poker-cards-300dpi.jpg"));
   assert.deepEqual(await readImageDpi(file(bytes)), { x: 300, y: 300 });
 });
 
