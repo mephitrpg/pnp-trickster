@@ -41,7 +41,7 @@ export function CardsArea({ controller }: { controller: CardPrinterController })
     drag.current = null; setDragIds([]); setDropTarget(null);
   };
   return <section className="sprite-workflow-area" aria-label={t.text("cards")}>
-    <div className="sprite-section-title cards-section-title"><div><h2>{t("cards")}</h2><p>{t("cardsHelp")}</p><p><strong>{t("cardsHelpSelection")}</strong></p><p>{t("cardsHelpOrder")}</p></div>
+    <div className="sprite-section-title cards-section-title"><div><h2>{t("cards")}</h2><p>{t("cardsHelp")}</p><p><strong>{t("cardsHelpSelection")}</strong></p><p>{t("cardsHelpScale")}</p><ul className="cards-scale-help"><li><strong>Stretch:</strong> {t("cardsHelpScaleStretch")}</li><li><strong>Cover:</strong> {t("cardsHelpScaleCover")}</li><li><strong>Contain:</strong> {t("cardsHelpScaleContain")}</li><li><strong>Canvas:</strong> {t("cardsHelpScaleCanvas")}</li></ul><p>{t("cardsHelpOrder")}</p></div>
     </div>
     <div className="cards-section-actions">
       <span className="cards-visible-count" aria-live="polite">{t(visibleCopies.length === 1 ? "visibleCard" : "visibleCards", { count: visibleCopies.length })}</span>
