@@ -1,6 +1,4 @@
 import { readImageDpi } from "../utils/image-dpi.ts";
-import { isPsdFile } from "../../../utils/psd-image.ts";
-import type { LayerVisibility, PsdDocument } from "./psd-layers.ts";
 
 export type CardScale = "stretch" | "cover" | "contain" | "crop";
 export type Card = { copies: number; selected: boolean; backSelected: boolean; isBack: boolean; backId: string | null; frontScale: CardScale; backScale: CardScale };
@@ -15,9 +13,6 @@ export type Sprite = {
   detectedTiles: Array<{ source: Blob; image: HTMLImageElement }> | null;
   backIndex: number | null; backFollowsLast: boolean; cards: Card[];
   isGridLoading?: boolean; gridProgress?: number; detectRequestId?: number; loadingStartedAt?: number;
-  psdDocument?: PsdDocument; layerVisibility?: LayerVisibility;
-  psdRenderVersion?: number;
-  isLayerRendering?: boolean; layerError?: string;
 };
 export type Back = {
   id: string; kind: "file" | "sprite" | "sprite-grid-card" | "sprite-last-card"; name: string;
@@ -33,15 +28,15 @@ export type PrinterState = {
 };
 
 export const PAGE_FORMATS = ["4A0", "2A0", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "RA0", "RA1", "RA2", "RA3", "RA4", "SRA0", "SRA1", "SRA2", "SRA3", "SRA4", "Executive", "Folio", "Legal", "Letter", "Tabloid"];
-export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/tiff,image/vnd.adobe.photoshop,.tif,.tiff,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.psd";
+export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,image/tiff,.tif,.tiff,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif";
 const SPRITE_STORE = "pnp-trickster-sprites";
 export const initialState = (): PrinterState => ({ sprites: [], backs: [], cardOrder: [], mode: "both", pageFormat: "A4", orientation: "portrait", width: 63, height: 88, bleed: 0, bleedColor: "#000000", canvasColor: "#ffffff", hideNotPrintable: true, view: "two-columns", selectionAnchorId: null });
 
 export function validImageFiles(files: FileList | File[] | null): File[] {
-  return Array.from(files || []).filter((file) => isPsdFile(file) || file.type.startsWith("image/") || /\.(?:png|jpe?g|webp|gif|bmp|avif|tiff?)$/i.test(file.name));
+  return Array.from(files || []).filter((file) => file.type.startsWith("image/") || /\.(?:png|jpe?g|webp|gif|bmp|avif|tiff?)$/i.test(file.name));
 }
 export async function prepareImageFile(file: File): Promise<File> {
-  if (!(isPsdFile(file) || ["image/tiff", "image/tif"].includes(file.type.toLowerCase()) || /\.tiff?$/i.test(file.name))) return file;
+  if (!(["image/tiff", "image/tif"].includes(file.type.toLowerCase()) || /\.tiff?$/i.test(file.name))) return file;
   return (await import("../workers/image-worker-client.ts")).prepareImage(file);
 }
 export const loadImage = (source: Blob) => new Promise<HTMLImageElement>((resolve, reject) => {
@@ -53,23 +48,6 @@ export const loadImage = (source: Blob) => new Promise<HTMLImageElement>((resolv
 });
 export function releaseImage(image?: HTMLImageElement) { if (image?.src.startsWith("blob:")) URL.revokeObjectURL(image.src); }
 export const imageDpi = readImageDpi;
-
-export async function cloneSpriteInstance(sprite: Sprite): Promise<Sprite> {
-  const image = await loadImage(sprite.source);
-  const tiles: Sprite["detectedTiles"] = sprite.detectedTiles ? [] : null;
-  try {
-    for (const tile of sprite.detectedTiles || []) tiles.push({ source: tile.source, image: await loadImage(tile.source) });
-    return {
-      ...sprite, id: crypto.randomUUID(), gridNumber: 0, image,
-      manualGrid: { ...sprite.manualGrid }, cards: sprite.cards.map(card => ({ ...card, backSelected: false })),
-      layerVisibility: { ...sprite.layerVisibility },
-      detectedRects: sprite.detectedRects?.map(rect => ({ ...rect })) ?? null,
-      detectedRegions: sprite.detectedRegions?.map(region => ({ corners: region.corners.map(corner => ({ ...corner })) })) ?? null,
-      detectedTiles: tiles, isGridLoading: false, gridProgress: undefined, detectRequestId: undefined, loadingStartedAt: undefined,
-      isLayerRendering: false, layerError: undefined,
-    };
-  } catch (error) { releaseImage(image); tiles?.forEach(tile => releaseImage(tile.image)); throw error; }
-}
 
 const openStore = () => new Promise<IDBDatabase>((resolve, reject) => {
   const request = indexedDB.open(SPRITE_STORE, 1);
@@ -92,10 +70,10 @@ export async function saveState(state: PrinterState) {
       mode: state.mode, orientation: state.orientation, pageFormat: state.pageFormat,
       width: state.width, height: state.height, bleed: state.bleed, bleedColor: state.bleedColor, canvasColor: state.canvasColor, hideNotPrintable: state.hideNotPrintable,
       view: state.view, cardOrder: state.cardOrder,
-      sprites: state.sprites.map(({ id, name, fileName, source, dpi, printDpi, gridNumber, gridType, columns, rows, manualGrid, detectedRects, detectedRegions, detectedTiles, backIndex, backFollowsLast, cards, psdDocument, layerVisibility, psdRenderVersion }) => ({
+      sprites: state.sprites.map(({ id, name, fileName, source, dpi, printDpi, gridNumber, gridType, columns, rows, manualGrid, detectedRects, detectedRegions, detectedTiles, backIndex, backFollowsLast, cards }) => ({
         id, name, fileName, source, dpi, printDpi, gridNumber, gridType, columns, rows, manualGrid,
         detectedRects, detectedRegions, detectedTiles: detectedTiles?.map((tile) => tile.source),
-        backIndex, backFollowsLast, cards: cards.map(({ backSelected, ...card }) => card), psdDocument, layerVisibility, psdRenderVersion
+        backIndex, backFollowsLast, cards: cards.map(({ backSelected, ...card }) => card)
       })),
       backs: state.backs.filter((back) => back?.id && typeof back.kind === "string").map(({ id, name, fileName, kind, spriteId, index, source, dpi, cardBack, customName, backNumber }) => ({ id, name, fileName, kind, spriteId, index, source, dpi, cardBack, customName, backNumber }))
     }, "current");

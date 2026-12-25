@@ -5,7 +5,7 @@ export default {
   spritesEyebrow: "Tabletop assets",
   spritesLede: "Turn individual card images, scans, or card grids into print-ready sheets.",
   dropSprites: "Drop sprite images here",
-  imageTypes: "PNG, JPG, WebP, TIFF, PSD (flattened image), GIF, BMP, or AVIF images",
+  imageTypes: "PNG, JPG, WebP, TIFF, GIF, BMP, or AVIF images",
   addSprites: "Add files",
   selectImages: "Select one or more images",
   page: "Page",
@@ -18,17 +18,6 @@ export default {
   spriteSelected: "sprite selected",
   spritesSelected: "sprites selected",
   spriteGrids: "Card fronts",
-  psdCopies: "Copies",
-  psdCopiesHelp: "Each copy has its own layer visibility and adds a separate front or grid to the printable cards.",
-  psdInstance: "Copy {number}",
-  psdRemoveInstance: "Remove copy {number}",
-  psdLayers: "Layers",
-  psdLayersHelp: "PSD layer support is very basic and incomplete. You can show or hide layers and groups independently for each copy. Rendering supports opacity, raster masks, clipping layers, some blend modes and limited drop shadows. Effects, adjustment layers and vector masks may not render correctly after a change.",
-  psdUnnamedLayer: "Unnamed layer",
-  psdUpdating: "Updating image…",
-  psdLayersError: "Unable to update the layers. Please try again.",
-  psdCopiesError: "Unable to create the copies. Please try again.",
-  psdApproximate: "After changing visibility, Photoshop effects, adjustment layers and some blending modes may look different from the saved image.",
   spriteGrid: "Front",
   spriteGridsHelp: "Each image can be a single card front or a grid. Name the image and set how many cards it contains across and down; the preview divides the image into equal parts. For a scan with separate cards, choose Detect: detection finds and straightens each card automatically. Use Edit to correct the detected areas, add a missed card, or remove an unwanted area. You can also use the Back menu to choose which card in the grid is the automatic back.",
   cardBacks: "Card backs",
@@ -171,5 +160,5 @@ export default {
   spriteLoaded: "{count} file loaded",
   spritesLoaded: "{count} files loaded",
   cardsPdfFilename: "playing-cards.pdf",
-  backDropHint: "Drop PNG, JPG, WebP, TIFF, PSD (flattened image), GIF, BMP, or AVIF files here"
+  backDropHint: "Drop PNG, JPG, WebP, TIFF, GIF, BMP, or AVIF files here"
 };
