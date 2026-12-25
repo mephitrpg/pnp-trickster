@@ -1,4 +1,6 @@
 import { prepareWorkerImage } from "../../../utils/prepare-worker-image.ts";
+import { isPsdFile, preparePsdImage } from "../../../utils/psd-image.ts";
+import { openPsd, renderPsd, releasePsdDocument } from "./psd-layers.ts";
 
 export type ThumbnailRequest = {
   source: Blob; columns?: number; rows?: number;
@@ -40,4 +42,10 @@ export async function thumbnails({ source, columns = 1, rows = 1, rects, tiles }
   } finally { bitmap.close(); }
 }
 
-export const imageOperations = { prepare: prepareWorkerImage, thumbnails };
+export const imageOperations = {
+  prepare: (file: File) => isPsdFile(file) ? preparePsdImage(file) : prepareWorkerImage(file),
+  thumbnails,
+  openPsd,
+  renderPsd,
+  releasePsdDocument,
+};

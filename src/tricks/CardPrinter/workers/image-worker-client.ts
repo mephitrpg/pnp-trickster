@@ -1,4 +1,5 @@
 import type { ThumbnailRequest } from "./image-operations.ts";
+import type { OpenPsdResult, RenderPsdRequest } from "./psd-layers.ts";
 
 let worker: Worker;
 let nextId = 0;
@@ -34,3 +35,6 @@ function request<T>(type: string, payload: unknown): Promise<T> {
 
 export const prepareImage = (file: File) => request<File>("prepare", file);
 export const createThumbnails = (payload: ThumbnailRequest) => request<Blob[]>("thumbnails", payload);
+export const openPsd = (file: File) => request<OpenPsdResult>("openPsd", { file });
+export const renderPsd = (payload: RenderPsdRequest) => request<File>("renderPsd", payload);
+export const releasePsdDocument = (documentId?: string) => request<void>("releasePsdDocument", { documentId });

@@ -82,6 +82,28 @@ const webpDpi = (bytes) => {
   return null;
 };
 
+const psdDpi = (bytes) => {
+  if (bytes.length < 34) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const resources = 30 + u32(view, 26, false);
+  if (resources + 4 > bytes.length) return null;
+  const end = resources + 4 + u32(view, resources, false);
+  if (end > bytes.length) return null;
+  for (let offset = resources + 4; offset + 12 <= end;) {
+    if (ascii(bytes, offset, 4) !== "8BIM") break;
+    const id = u16(view, offset + 4, false);
+    const nameLength = 1 + bytes[offset + 6];
+    const sizeOffset = offset + 6 + nameLength + (nameLength & 1);
+    if (sizeOffset + 4 > end) break;
+    const length = u32(view, sizeOffset, false), data = sizeOffset + 4;
+    if (data + length > end) break;
+    // ResolutionInfo stores 16.16 PPI values; unit fields only control display.
+    if (id === 1005 && length >= 16) return valid(u32(view, data, false) / 65536, u32(view, data + 8, false) / 65536);
+    offset = data + length + (length & 1);
+  }
+  return null;
+};
+
 // AVIF stores EXIF in a HEIF item.  Its payload is usually a four-byte TIFF
 // offset, but some encoders include the conventional Exif header instead.
 const avifDpi = (bytes) => {
@@ -100,6 +122,7 @@ export const readImageDpi = async (file) => {
   if (bytes.length >= 8 && ascii(bytes, 1, 3) === "PNG") return pngDpi(bytes);
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) return jpegDpi(bytes);
   if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return webpDpi(bytes);
+  if (bytes.length >= 4 && ascii(bytes, 0, 4) === "8BPS") return psdDpi(bytes);
   if (bytes.length >= 54 && bytes[0] === 0x42 && bytes[1] === 0x4d) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return valid(u32(view, 38, true) / 39.37007874, u32(view, 42, true) / 39.37007874);

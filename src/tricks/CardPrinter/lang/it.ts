@@ -5,7 +5,7 @@ export default {
   spritesEyebrow: "Materiali per il tavolo",
   spritesLede: "Trasforma immagini di singole carte, scansioni o griglie di carte in fogli pronti da stampare.",
   dropSprites: "Trascina qui le immagini",
-  imageTypes: "Immagini PNG, JPG, WebP, TIFF, GIF, BMP o AVIF",
+  imageTypes: "Immagini PNG, JPG, WebP, TIFF, PSD (immagine appiattita), GIF, BMP o AVIF",
   addSprites: "Aggiungi file",
   selectImages: "Seleziona una o più immagini",
   page: "Pagina",
@@ -18,6 +18,17 @@ export default {
   spriteSelected: "sprite selezionato",
   spritesSelected: "sprite selezionati",
   spriteGrids: "Fronte delle carte",
+  psdCopies: "Copies",
+  psdCopiesHelp: "Ogni istanza ha la propria visibilità dei livelli e aggiunge un fronte o una griglia separata alle carte da stampare.",
+  psdInstance: "Istanza {number}",
+  psdRemoveInstance: "Rimuovi istanza {number}",
+  psdLayers: "Livelli",
+  psdLayersHelp: "La gestione dei livelli PSD è molto semplice e incompleta. Puoi mostrare o nascondere livelli e gruppi, anche separatamente per ogni copia. Il rendering supporta opacità, maschere raster, livelli ritagliati, alcuni metodi di fusione e ombre esterne in modo limitato. Effetti, livelli di regolazione e maschere vettoriali possono non essere riprodotti correttamente dopo una modifica.",
+  psdUnnamedLayer: "Livello senza nome",
+  psdUpdating: "Aggiornamento immagine…",
+  psdLayersError: "Impossibile aggiornare i livelli. Riprova.",
+  psdCopiesError: "Impossibile creare le istanze. Riprova.",
+  psdApproximate: "Dopo aver modificato la visibilità, effetti Photoshop, livelli di regolazione e alcuni metodi di fusione possono differire dall’immagine salvata.",
   spriteGrid: "Fronte",
   spriteGridsHelp: "Ogni immagine può essere il singolo fronte di una carta oppure una griglia. Dai un nome all'immagine e imposta quante carte contiene in orizzontale e in verticale: l’anteprima dividerà l’immagine in parti uguali. Se hai una scansione con carte separate, scegli Rileva: il rilevamento individua e raddrizza automaticamente ogni carta; usa Modifica per correggere le aree trovate, aggiungere una carta mancante o rimuovere un’area indesiderata. Dal menu Retro puoi inoltre indicare quale carta della griglia usare come retro automatico.",
   cardBacks: "Retro delle carte",
@@ -160,5 +171,5 @@ export default {
   spriteLoaded: "{count} file caricato",
   spritesLoaded: "{count} file caricati",
   cardsPdfFilename: "carte-da-gioco.pdf",
-  backDropHint: "Trascina qui PNG, JPG, WebP, TIFF, GIF, BMP o AVIF"
+  backDropHint: "Trascina qui PNG, JPG, WebP, TIFF, PSD (immagine appiattita), GIF, BMP o AVIF"
 };

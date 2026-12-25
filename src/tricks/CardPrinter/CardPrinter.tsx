@@ -12,6 +12,7 @@ import { useFileDrop } from "./utils/useFileDrop.ts";
 export default function CardPrinter() {
   const { t } = useLocalization();
   const controller = useCardPrinter(t.text);
+  const fileCount = new Set(controller.state.sprites.map(sprite => sprite.psdDocument?.id || sprite.id)).size;
   const fileInput = useRef<HTMLInputElement>(null);
   const { dragging, ...dropHandlers } = useFileDrop(files => { void controller.addSprites(files); });
   const dropZone = <div className={`drop-zone${dragging ? " dragging" : ""}`} {...dropHandlers}>
@@ -19,7 +20,7 @@ export default function CardPrinter() {
       <div className="sprite-grid">{Array.from({ length: 24 }, (_, index) => <i className="sprite-cell" key={index} />)}</div>
       <h2>{t("dropSprites")}</h2><p>{t("imageTypes")}</p>
       <button className="browse-button" type="button" onClick={() => fileInput.current?.click()}>{t("addSprites")}</button>
-      <p className="file-note">{controller.state.sprites.length ? t(controller.state.sprites.length === 1 ? "spriteLoaded" : "spritesLoaded", { count: controller.state.sprites.length }) : t("selectImages")}</p>
+      <p className="file-note">{fileCount ? t(fileCount === 1 ? "spriteLoaded" : "spritesLoaded", { count: fileCount }) : t("selectImages")}</p>
       <input ref={fileInput} className="file-picker-input" id="sprite-file-input" type="file" accept={IMAGE_ACCEPT} multiple
         onChange={(event) => { if (event.target.files) void controller.addSprites(event.target.files); event.target.value = ""; }} />
     </div>

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { withWorkspaceLoading } from "../../../components/LoadingOverlay/LoadingOverlay.tsx";
 import type { PdfGenerationProgress } from "../../../components/PdfPreview/types.ts";
 import type { Translator } from "../../../localization.ts";
-import { clearState, groupCardsByFront, imageDpi, initialState, initializeCards, loadImage, numberItems, orderedCards, prepareImageFile, readState, releaseImage, restoreState, saveState, validImageFiles, type Back, type CardScale, type PrinterState, type Region, type Sprite } from "./model.ts";
+import { clearState, cloneSpriteInstance, ensureAutomaticBack, groupCardsByFront, imageDpi, initialState, initializeCards, loadImage, numberItems, orderedCards, prepareImageFile, readState, releaseImage, restoreState, saveState, validImageFiles, type Back, type CardScale, type PrinterState, type Region, type Sprite } from "./model.ts";
 import { createPreviewCache } from "./preview-cache.ts";
 import { acceptTrickMessages, subscribeTrickMessages } from "../../../trick-messages.ts";
+import { isPsdFile } from "../../../utils/psd-image.ts";
+import { PSD_RENDER_VERSION, usesOriginalVisibility, type PsdDocument } from "./psd-layers.ts";
 
 const spriteWorker = import("../workers/sprite-worker-client.ts");
 const detectionWorker = import("../workers/detection-worker-client.ts");
@@ -22,6 +24,8 @@ export function useCardPrinter(t: Translator) {
   const [busy, setBusy] = useState(false);
   const [editingSpriteId, setEditingSpriteId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const [copyingDocumentId, setCopyingDocumentId] = useState<string | null>(null);
+  const copying = useRef(false);
 
   function queueSave() {
     const version = saveVersion.current;
@@ -42,7 +46,7 @@ export function useCardPrinter(t: Translator) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const current = stateRef.current;
-      if (current.sprites.some((sprite) => sprite.isGridLoading || !Array.isArray(sprite.cards) || sprite.cards.length !== sprite.rows * sprite.columns)) return;
+      if (current.sprites.some((sprite) => sprite.isGridLoading || sprite.isLayerRendering || !Array.isArray(sprite.cards) || sprite.cards.length !== sprite.rows * sprite.columns)) return;
       void queueSave();
     }, 250);
   }
@@ -83,6 +87,30 @@ export function useCardPrinter(t: Translator) {
     void withWorkspaceLoading(async () => {
       const saved = await readState();
       const restored = await restoreState(saved, await spriteWorker);
+      // Rebuild previews made with an older compositor, keeping each copy's toggles.
+      for (const sprite of restored.sprites) {
+        const document = sprite.psdDocument;
+        if (!document || sprite.psdRenderVersion === PSD_RENDER_VERSION) continue;
+        let image: HTMLImageElement | undefined;
+        let tiles: Sprite["detectedTiles"] = null;
+        try {
+          const visibility = sprite.layerVisibility || {};
+          const source = usesOriginalVisibility(document.layers, visibility) ? document.composite : await (await import("../workers/image-worker-client.ts")).renderPsd({ documentId: document.id, file: document.original, visibility });
+          image = await loadImage(source);
+          if (sprite.gridType === "detect" && sprite.detectedRegions?.length) {
+            const result = await (await detectionWorker).straightenRegions(source, sprite.detectedRegions);
+            tiles = [];
+            for (const source of result.sources) tiles.push({ source, image: await loadImage(source) });
+          }
+          releaseImage(sprite.image); sprite.detectedTiles?.forEach(tile => releaseImage(tile.image));
+          sprite.source = source; sprite.image = image; sprite.detectedTiles = tiles;
+          sprite.psdRenderVersion = PSD_RENDER_VERSION;
+          image = undefined; tiles = null;
+        } catch (error) {
+          console.warn("Unable to refresh PSD layers", error);
+          sprite.layerError = t("psdLayersError");
+        } finally { releaseImage(image); tiles?.forEach(tile => releaseImage(tile.image)); }
+      }
       if (mounted.current) await Promise.all([
         ...restored.sprites.map(sprite => preview.prepareSprite(sprite)),
         ...restored.backs.map(back => preview.prepareBack(back))
@@ -101,12 +129,13 @@ export function useCardPrinter(t: Translator) {
       mounted.current = false;
       unsubscribe();
       if (timer.current) clearTimeout(timer.current);
-      if (dirty.current && stateRef.current.sprites.every((sprite) => !sprite.isGridLoading && Array.isArray(sprite.cards) && sprite.cards.length === sprite.rows * sprite.columns)) {
+      if (dirty.current && stateRef.current.sprites.every((sprite) => !sprite.isGridLoading && !sprite.isLayerRendering && Array.isArray(sprite.cards) && sprite.cards.length === sprite.rows * sprite.columns)) {
         void queueSave();
       }
       stateRef.current.sprites.forEach((sprite) => { releaseImage(sprite.image); sprite.detectedTiles?.forEach((tile) => releaseImage(tile.image)); });
       stateRef.current.backs.forEach((back) => releaseImage(back.image));
       preview.clear();
+      void import("../workers/image-worker-client.ts").then(worker => worker.releasePsdDocument()).catch(() => {});
     };
   }, []);
 
@@ -116,18 +145,88 @@ export function useCardPrinter(t: Translator) {
     await withWorkspaceLoading(async () => {
       const worker = await spriteWorker;
       for (const original of images) {
-        const [dpi, source] = await Promise.all([imageDpi(original), prepareImageFile(original)]);
+        const [dpi, prepared] = await Promise.all([
+          imageDpi(original),
+          isPsdFile(original) ? (await import("../workers/image-worker-client.ts")).openPsd(original) : prepareImageFile(original).then(source => ({ source, layers: [], approximate: false })),
+        ]);
+        const { source, layers, approximate } = prepared;
+        const psdDocument: PsdDocument | undefined = layers.length ? { id: crypto.randomUUID(), original, composite: source, layers, approximate } : undefined;
         const image = await loadImage(source);
         if (!mounted.current) { releaseImage(image); return; }
         const columns = Math.max(1, Math.min(12, Math.floor(grid?.columns || 1)));
         const rows = Math.max(1, Math.min(12, Math.floor(grid?.rows || 1)));
-        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, printDpi: 300, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [] };
+        const sprite: Sprite = { id: crypto.randomUUID(), name: "", fileName: original.name, source, image, dpi, printDpi: 300, gridNumber: 0, gridType: "sprite", columns, rows, manualGrid: { columns, rows }, detectedRects: null, detectedRegions: null, detectedTiles: null, backIndex: null, backFollowsLast: false, cards: [], psdDocument, layerVisibility: psdDocument ? {} : undefined, psdRenderVersion: psdDocument ? PSD_RENDER_VERSION : undefined };
         stateRef.current.sprites.push(sprite);
         await initializeCards(stateRef.current, sprite, worker);
         await prepareSpritePreview(sprite);
         publish();
       }
     });
+  }
+  async function setPsdCopies(documentId: string, value: number) {
+    const instances = stateRef.current.sprites.filter(sprite => sprite.psdDocument?.id === documentId);
+    if (!instances.length || copying.current || instances.some(sprite => sprite.isGridLoading || sprite.isLayerRendering)) return;
+    const count = Math.max(1, Math.min(99, Math.floor(value) || 1));
+    if (count === instances.length) return;
+    copying.current = true; setCopyingDocumentId(documentId);
+    try {
+      if (count < instances.length) instances.slice(count).forEach(sprite => removeSprite(sprite.id));
+      else await withWorkspaceLoading(async () => {
+        const template = instances[0];
+        const originalBack = stateRef.current.backs.find(back => back.kind === "sprite-grid-card" && back.spriteId === template.id);
+        for (let index = instances.length; index < count; index++) {
+          const instance = await cloneSpriteInstance(template);
+          if (!mounted.current || !currentSprite(template.id)) {
+            releaseImage(instance.image); instance.detectedTiles?.forEach(tile => releaseImage(tile.image)); return;
+          }
+          const lastIndex = stateRef.current.sprites.map(sprite => sprite.psdDocument?.id).lastIndexOf(documentId);
+          stateRef.current.sprites.splice(lastIndex + 1, 0, instance);
+          const ownBack = ensureAutomaticBack(stateRef.current, instance);
+          if (originalBack && ownBack) instance.cards.forEach(card => { if (card.backId === originalBack.id) card.backId = ownBack.id; });
+          await prepareSpritePreview(instance);
+          const siblings = new Set(stateRef.current.sprites.filter(sprite => sprite.psdDocument?.id === documentId).map(sprite => sprite.id));
+          const lastCard = Math.max(-1, ...stateRef.current.cardOrder.map((id, index) => siblings.has(id.split(":")[0]) ? index : -1));
+          stateRef.current.cardOrder.splice(lastCard + 1, 0, ...instance.cards.map((_, index) => `${instance.id}:${index}`));
+          groupCardsByFront(stateRef.current);
+          publish();
+        }
+      });
+    } catch (error) { console.error("Unable to create PSD copies", error); window.alert(t("psdCopiesError")); }
+    finally { copying.current = false; if (mounted.current) setCopyingDocumentId(null); }
+  }
+
+  async function setLayerVisibility(id: string, layerId: string, visible: boolean) {
+    const sprite = currentSprite(id), document = sprite?.psdDocument;
+    if (!sprite || !document || sprite.isLayerRendering || sprite.isGridLoading || copying.current) return;
+    const visibility = { ...sprite.layerVisibility, [layerId]: visible };
+    sprite.isLayerRendering = true; sprite.layerError = undefined; publish(false);
+    let image: HTMLImageElement | undefined;
+    let tiles: Sprite["detectedTiles"] = null;
+    try {
+      const source = usesOriginalVisibility(document.layers, visibility) ? document.composite : await (await import("../workers/image-worker-client.ts")).renderPsd({ documentId: document.id, file: document.original, visibility });
+      image = await loadImage(source);
+      if (sprite.gridType === "detect" && sprite.detectedRegions?.length) {
+        const result = await (await detectionWorker).straightenRegions(source, sprite.detectedRegions);
+        tiles = [];
+        for (const source of result.sources) tiles.push({ source, image: await loadImage(source) });
+      }
+      if (!mounted.current || currentSprite(id) !== sprite) return;
+      const previous = { source: sprite.source, image: sprite.image, tiles: sprite.detectedTiles };
+      sprite.source = source; sprite.image = image; sprite.detectedTiles = tiles;
+      try { await prepareSpritePreview(sprite); }
+      catch (error) { sprite.source = previous.source; sprite.image = previous.image; sprite.detectedTiles = previous.tiles; throw error; }
+      releaseImage(previous.image); previous.tiles?.forEach(tile => releaseImage(tile.image));
+      image = undefined; tiles = null;
+      sprite.layerVisibility = visibility;
+      sprite.psdRenderVersion = PSD_RENDER_VERSION;
+    } catch (error) {
+      console.error("Unable to render PSD layers", error);
+      sprite.layerError = t("psdLayersError");
+    } finally {
+      releaseImage(image); tiles?.forEach(tile => releaseImage(tile.image));
+      sprite.isLayerRendering = false;
+      if (mounted.current && currentSprite(id) === sprite) publish();
+    }
   }
   async function addBacks(files: FileList | File[]) {
     const images = validImageFiles(files);
@@ -167,6 +266,9 @@ export function useCardPrinter(t: Translator) {
       s.cardOrder = s.cardOrder.filter((cardId) => !cardId.startsWith(`${id}:`));
       s.sprites.forEach((entry) => entry.cards.forEach((card) => { if (removedBacks.has(card.backId)) card.backId = null; }));
     });
+    if (sprite.psdDocument && !stateRef.current.sprites.some(entry => entry.psdDocument?.id === sprite.psdDocument.id)) {
+      void import("../workers/image-worker-client.ts").then(worker => worker.releasePsdDocument(sprite.psdDocument.id)).catch(() => {});
+    }
   }
   function removeBack(id: string) {
     const back = stateRef.current.backs.find((entry) => entry.id === id);
@@ -330,7 +432,7 @@ export function useCardPrinter(t: Translator) {
     });
   }
   async function download() {
-    if (busy) return;
+    if (busy || copying.current || stateRef.current.sprites.some(sprite => sprite.isLayerRendering)) return;
     const current = stateRef.current;
     const selected = orderedCards(current).filter(({ sprite, index }) => sprite.cards[index]?.selected && !sprite.cards[index]?.isBack);
     if (!selected.length) return;
@@ -366,7 +468,8 @@ export function useCardPrinter(t: Translator) {
   const selectedTargets = entries.filter(({ sprite, index }) => sprite.cards[index]?.backSelected && !sprite.cards[index]?.isBack);
   const unprintable = entries.filter(({ sprite, index }) => sprite.cards[index] && (sprite.cards[index].isBack || !sprite.cards[index].selected)).length;
   return {
-    state, entries, selected, selectable, allSelected, selectedTargets, unprintable, busy, preview,
+    state, entries, selected, selectable, allSelected, selectedTargets, unprintable, busy: busy || Boolean(copyingDocumentId) || state.sprites.some(sprite => sprite.isLayerRendering), preview,
+    copyingDocumentId, setPsdCopies, setLayerVisibility,
     spriteName, backName, addSprites, addBacks, removeSprite, removeBack, updateGrid, updateGridType,
     updateAutomaticBack, detect, cancelDetection, saveDetectionAreas, selectCard, selectAllCards,
     selectGrid, applyBack, setCardBack, setCardCopies, setCardScale, reorderCards, download, reset,
