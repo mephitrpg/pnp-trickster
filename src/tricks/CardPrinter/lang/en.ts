@@ -4,7 +4,7 @@ export default {
   howItWorksText: "Add card-front images, configure their grids and backs, then select the cards to include in the printable PDF.",
   spritesEyebrow: "Tabletop assets",
   spritesLede: "Turn individual card images, scans, or card grids into print-ready sheets.",
-  dropSprites: "Drop sprite images here",
+  dropSprites: "Drop sprite images here or paste with Ctrl+V / ⌘+V",
   imageTypes: "PNG, JPG, WebP, TIFF, GIF, BMP, or AVIF images",
   addSprites: "Add files",
   selectImages: "Select one or more images",

@@ -4,7 +4,7 @@ export default {
   howItWorksText: "Aggiungi le immagini dei fronti, configura le griglie e i retro, quindi seleziona le carte da includere nel PDF stampabile.",
   spritesEyebrow: "Materiali per il tavolo",
   spritesLede: "Trasforma immagini di singole carte, scansioni o griglie di carte in fogli pronti da stampare.",
-  dropSprites: "Trascina qui le immagini",
+  dropSprites: "Trascina qui le immagini o incollale con Ctrl+V / ⌘+V",
   imageTypes: "Immagini PNG, JPG, WebP, TIFF, GIF, BMP o AVIF",
   addSprites: "Aggiungi file",
   selectImages: "Seleziona una o più immagini",

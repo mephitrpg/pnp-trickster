@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { CardFrontsArea } from "./CardFrontsArea/CardFrontsArea.tsx";
 import { CardBacksArea } from "./CardBacksArea/CardBacksArea.tsx";
 import { PrintSettingsArea } from "./PrintSettingsArea/PrintSettingsArea.tsx";
@@ -8,10 +8,18 @@ import { useCardPrinter } from "./logic/useCardPrinter.ts";
 import { IMAGE_ACCEPT } from "./logic/model.ts";
 import { useLocalization } from "../../LocalizationProvider.tsx";
 import { useFileDrop } from "./utils/useFileDrop.ts";
+import { pasteSpriteImages } from "./utils/pasteSpriteImages.ts";
 
 export default function CardPrinter() {
   const { t } = useLocalization();
   const controller = useCardPrinter(t.text);
+  const addSprites = useRef(controller.addSprites);
+  addSprites.current = controller.addSprites;
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => pasteSpriteImages(event, files => { void addSprites.current(files); });
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
   const fileInput = useRef<HTMLInputElement>(null);
   const { dragging, ...dropHandlers } = useFileDrop(files => { void controller.addSprites(files); });
   const dropZone = <div className={`drop-zone${dragging ? " dragging" : ""}`} {...dropHandlers}>
