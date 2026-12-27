@@ -9,6 +9,7 @@ import { IMAGE_ACCEPT } from "./logic/model.ts";
 import { useLocalization } from "../../LocalizationProvider.tsx";
 import { useFileDrop } from "./utils/useFileDrop.ts";
 import { pasteSpriteImages } from "./utils/pasteSpriteImages.ts";
+import { CardFaceImage } from "./utils/CardPreviewMarkup.tsx";
 
 export default function CardPrinter() {
   const { t } = useLocalization();
@@ -62,6 +63,17 @@ export default function CardPrinter() {
         </div>
       </div>
     </div>
-    {controller.lightbox && <ImagePreview src={controller.lightbox.src} alt={controller.lightbox.alt} closeLabel={t.text("closePreview")} onClose={() => controller.setLightbox(null)} />}
+    {controller.lightbox && <ImagePreview src={controller.lightbox.src} alt={controller.lightbox.alt} closeLabel={t.text("closePreview")} onClose={() => controller.setLightbox(null)}>
+      {controller.lightbox.face && (() => {
+        const face = controller.lightbox.face;
+        const bleed = controller.state.bleed;
+        const outerWidth = face.cardWidth + 2 * bleed, outerHeight = face.cardHeight + 2 * bleed;
+        return <div className="card-lightbox-face" style={{ width: `min(92vw, 1100px, ${88 * outerWidth / outerHeight}vh)`, aspectRatio: `${outerWidth} / ${outerHeight}`, backgroundColor: controller.state.bleedColor }}>
+          <div className="card-lightbox-trim" style={{ left: `${100 * bleed / outerWidth}%`, top: `${100 * bleed / outerHeight}%`, width: `${100 * face.cardWidth / outerWidth}%`, "--card-aspect-ratio": `${face.cardWidth} / ${face.cardHeight}` } as React.CSSProperties}>
+            <CardFaceImage src={controller.lightbox.src} alt={controller.lightbox.alt} {...face} backgroundColor={face.scale === "stretch" && bleed > 0 ? controller.state.bleedColor : "#fff"} />
+          </div>
+        </div>;
+      })()}
+    </ImagePreview>}
   </section>;
 }

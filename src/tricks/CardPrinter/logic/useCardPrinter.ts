@@ -5,6 +5,7 @@ import type { Translator } from "../../../localization.ts";
 import { clearState, groupCardsByFront, imageDpi, initialState, initializeCards, loadImage, numberItems, orderedCards, prepareImageFile, readState, releaseImage, restoreState, saveState, validImageFiles, type Back, type CardScale, type PrinterState, type Region, type Sprite } from "./model.ts";
 import { createPreviewCache } from "./preview-cache.ts";
 import { acceptTrickMessages, subscribeTrickMessages } from "../../../trick-messages.ts";
+import type { FacePreview } from "../utils/CardPreviewMarkup.tsx";
 
 const spriteWorker = import("../workers/sprite-worker-client.ts");
 const detectionWorker = import("../workers/detection-worker-client.ts");
@@ -21,7 +22,7 @@ export function useCardPrinter(t: Translator) {
   const [preview] = useState(createPreviewCache);
   const [busy, setBusy] = useState(false);
   const [editingSpriteId, setEditingSpriteId] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string; face?: FacePreview } | null>(null);
 
   function queueSave() {
     const version = saveVersion.current;

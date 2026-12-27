@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocalization } from "../../../LocalizationProvider.tsx";
 import RemoveIcon from "../utils/RemoveIcon.tsx";
 import type { Sprite } from "../logic/model.ts";
@@ -6,6 +6,7 @@ import type { CardPrinterController } from "../logic/useCardPrinter.ts";
 import { Input } from "../../../components/Input/Input.tsx";
 import { imagePrintSize } from "../utils/image-dpi.ts";
 import DpiDropdown from "../../../components/DpiDropdown/DpiDropdown.tsx";
+import Dropdown from "../../../components/Dropdown/Dropdown.tsx";
 
 export function CardFront({ sprite, controller }: { sprite: Sprite; controller: CardPrinterController }) {
   const { t } = useLocalization();
@@ -16,6 +17,7 @@ export function CardFront({ sprite, controller }: { sprite: Sprite; controller: 
   const fallbackName = t.text("spritePlaceholder").replace("{number}", String(sprite.gridNumber));
   const displayName = controller.spriteName(sprite);
   const total = sprite.columns * sprite.rows;
+  const backOptions = useMemo(() => ["", ...Array.from({ length: total }, (_, index) => String(index))], [total]);
   const originalDpi = Math.round(sprite.dpi?.x ?? 72);
   const { width, height } = imagePrintSize(sprite.image.naturalWidth, sprite.image.naturalHeight, { x: sprite.printDpi, y: sprite.printDpi }, sprite.columns, sprite.rows);
   const showEstimate = sprite.gridType !== "detect";
@@ -58,11 +60,12 @@ export function CardFront({ sprite, controller }: { sprite: Sprite; controller: 
             resetLabel={t.text("resetImageDpi", { dpi: originalDpi })} originalLabel={t.text("originalDpi")} estimatedLabel={t.text("estimatedDpi")} />
           <small>{sprite.dpi ? t.text("embeddedDpi", { dpi: Math.round(sprite.dpi.x) === Math.round(sprite.dpi.y) ? String(Math.round(sprite.dpi.x)) : `${Math.round(sprite.dpi.x)} × ${Math.round(sprite.dpi.y)}` }) : t.text("missingDpi")}</small>
         </div>
-        <label>{t("automaticBack")}
-          <select data-back-index aria-label={t.text("automaticBack")} disabled={sprite.isGridLoading} value={sprite.backIndex === null ? "" : String(sprite.backIndex)} onChange={(event) => void controller.updateAutomaticBack(sprite.id, event.target.value === "" ? null : Number(event.target.value))}>
-            <option value="">{t("none")}</option>{Array.from({ length: total }, (_, index) => <option value={index} key={index}>{t("card")} {index + 1}</option>)}
-          </select>
-        </label>
+        <div className="automatic-back-field"><span>{t("automaticBack")}</span>
+          <Dropdown value={sprite.backIndex === null ? "" : String(sprite.backIndex)} defaultValue="" options={backOptions}
+            label={t.text("automaticBack")} disabled={sprite.isGridLoading}
+            renderOption={value => value === "" ? t.text("none") : `${t.text("card")} ${Number(value) + 1}`}
+            onChange={value => void controller.updateAutomaticBack(sprite.id, value === "" ? null : Number(value))} />
+        </div>
         {showEstimate && <small className="card-size-estimate"><span className="card-size-estimate-title">{t("cardSize")}</span><strong>{width.toFixed(1)} × {height.toFixed(1)} mm</strong></small>}
       </div>
       <div className="grid-card-actions">

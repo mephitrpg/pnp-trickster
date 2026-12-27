@@ -2,6 +2,7 @@ import { useLocalization } from "../../../LocalizationProvider.tsx";
 import { useRef, useState } from "react";
 import { CardAreaItem } from "./CardsAreaItem.tsx";
 import type { CardPrinterController } from "../logic/useCardPrinter.ts";
+import type { FacePreview } from "../utils/CardPreviewMarkup.tsx";
 
 export function CardsArea({ controller }: { controller: CardPrinterController }) {
   const { t } = useLocalization();
@@ -18,7 +19,7 @@ export function CardsArea({ controller }: { controller: CardPrinterController })
     const count = entry.sprite.isGridLoading || !card || card.isBack ? 1 : Math.max(1, card.copies);
     return Array.from({ length: count }, (_, copyIndex) => ({ ...entry, copyIndex }));
   });
-  const open = (src: string, alt: string) => controller.setLightbox({ src, alt });
+  const open = (src: string, alt: string, face: FacePreview) => controller.setLightbox({ src, alt, face });
   const scrollGrid = (id: string) => {
     const element = document.querySelector<HTMLElement>(`[data-sprite-editor="${id}"]`);
     element?.scrollIntoView({ behavior: "smooth", block: "center" });
