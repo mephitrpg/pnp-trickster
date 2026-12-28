@@ -47,7 +47,8 @@ export function InputNumber({ value, min = 1, max, step = 1, "aria-label": ariaL
   };
 
   const commit = () => {
-    const raw = Math.max(min, Math.min(max ?? Infinity, Number(input.current?.value) || min));
+    const current = input.current?.valueAsNumber;
+    const raw = Math.max(min, Math.min(max ?? Infinity, Number.isFinite(current) ? current : min));
     const next = precision === undefined ? raw : Number(raw.toFixed(precision));
     setDraft(String(next));
     notifyChange(next);
@@ -66,10 +67,16 @@ export function InputNumber({ value, min = 1, max, step = 1, "aria-label": ariaL
       const text = event.currentTarget.value, next = event.currentTarget.valueAsNumber;
       setDraft(text);
       if (live && text !== "" && Number.isFinite(next) && next >= min && next <= (max ?? Infinity)) notifyChange(next);
-    }} onBlur={() => { commit(); onBlur?.(); }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+    }} onBlur={() => { commit(); onBlur?.(); }} onKeyDown={(event) => {
+      if (event.key === "Enter") event.currentTarget.blur();
+      else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        increment(event.key === "ArrowUp" ? 1 : -1);
+      }
+    }} />
     <span className="number-stepper-controls">
-      <button className="number-stepper-button number-stepper-up" type="button" disabled={disabled} aria-label={t.text("increaseValue")} onMouseDown={(event) => event.preventDefault()} onClick={() => increment(1)}>⌃</button>
-      <button className="number-stepper-button number-stepper-down" type="button" disabled={disabled} aria-label={t.text("decreaseValue")} onMouseDown={(event) => event.preventDefault()} onClick={() => increment(-1)}>⌄</button>
+      <button className="number-stepper-button number-stepper-up" type="button" tabIndex={-1} disabled={disabled} aria-label={t.text("increaseValue")} onMouseDown={(event) => event.preventDefault()} onClick={() => increment(1)}>⌃</button>
+      <button className="number-stepper-button number-stepper-down" type="button" tabIndex={-1} disabled={disabled} aria-label={t.text("decreaseValue")} onMouseDown={(event) => event.preventDefault()} onClick={() => increment(-1)}>⌄</button>
     </span>
   </span>;
 }
